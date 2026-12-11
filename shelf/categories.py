@@ -17,11 +17,15 @@ grow, and an enum change costs a hand-written migration every time.
 from typing import Final
 
 MATERIAL: Final = "material"
-PYQ: Final = "pyq"
+QB: Final = "qb"
 INFO: Final = "info"
 
 #: Closed set. A value outside it never reaches the database -- the gate rejects it.
-CATEGORIES: Final = (MATERIAL, PYQ, INFO)
+CATEGORIES: Final = (MATERIAL, QB, INFO)
+
+#: Old shelf names, still in rows the assistant's migration has not reached and
+#: in links already sent (pyq became qb, Kartik 2026-11-29).
+RENAMED: Final = {"pyq": QB}
 
 #: Nobody said, so it goes on the shelf most things belong on.
 DEFAULT: Final = MATERIAL
@@ -29,14 +33,14 @@ DEFAULT: Final = MATERIAL
 #: What each shelf is called on the website, in the student's language.
 LABELS: Final = {
     MATERIAL: "Material",
-    PYQ: "PYQ & Questions",
+    QB: "Question Bank",
     INFO: "Info & Admin",
 }
 
 #: One line each, shown under the folder name so an empty shelf still explains itself.
 BLURBS: Final = {
     MATERIAL: "Notes, slides, textbooks, recordings",
-    PYQ: "Past papers, question banks, model answers",
+    QB: "Past papers, question banks, model answers",
     INFO: "Syllabus, timetables, announcements",
 }
 
@@ -51,4 +55,10 @@ def normalise(proposed: str | None) -> str:
     if proposed is None:
         return DEFAULT
     candidate = proposed.strip().lower()
+    candidate = RENAMED.get(candidate, candidate)
     return candidate if candidate in CATEGORIES else DEFAULT
+
+
+def stored_as(shelf: str) -> tuple[str, ...]:
+    """Every value a row on this shelf may carry: its name, then any name it used to have."""
+    return (shelf, *(old for old, new in RENAMED.items() if new == shelf))

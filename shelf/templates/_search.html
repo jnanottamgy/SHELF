@@ -1,0 +1,8 @@
+{# One search box, placed on the page it searches. #}
+{% macro box(action, placeholder, value="", name="q", id="", live=false) %}
+<form class="pagefind" method="get" action="{{ action }}" role="search"{% if live %} data-live{% endif %}{% if id %} id="{{ id }}"{% endif %}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+  <input type="search" name="{{ name }}" value="{{ value }}" autocomplete="off"
+         placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">
+</form>
+{% endmacro %}

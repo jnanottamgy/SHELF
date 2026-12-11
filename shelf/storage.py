@@ -15,6 +15,7 @@ import logging
 import uuid
 from functools import lru_cache
 from mimetypes import guess_extension
+from pathlib import Path
 from typing import Annotated, Protocol
 
 import boto3
@@ -133,11 +134,45 @@ class MemoryStore:
         self.objects.pop(key, None)
 
 
+class DiskStore:
+    """Dev stand-in that survives a restart: objects are files under one folder.
+
+    Exists so a seeded demo can be opened; MemoryStore starts empty in every process.
+    """
+
+    def __init__(self, root: str | Path) -> None:
+        self._root = Path(root).resolve()
+
+    def _path(self, key: str) -> Path:
+        path = (self._root / key).resolve()
+        # A key is a database value; never let one walk out of the folder.
+        if not path.is_relative_to(self._root):
+            raise StorageError(f"key escapes the store: {key}")
+        return path
+
+    def put(self, key: str, data: bytes, content_type: str | None = None) -> str:
+        path = self._path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return key
+
+    def get(self, key: str) -> bytes:
+        try:
+            return self._path(key).read_bytes()
+        except OSError as error:
+            raise StorageError(f"no object at {key}") from error
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)
+
+
 @lru_cache(maxsize=1)
 def _store() -> ObjectStore:
     """One client per process: boto3 clients are expensive to build and reusable."""
     if settings.r2_account_id and settings.r2_bucket_name:
         return R2Store()
+    if settings.local_store_dir and not settings.is_prod:
+        return DiskStore(settings.local_store_dir)
     logger.warning("r2 not configured; files are stored in memory only")
     return MemoryStore()
 

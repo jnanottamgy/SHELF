@@ -1,51 +1,108 @@
 {% extends "shell.html" %}
 {% import "_icons.html" as icon %}
-{% block title %}Your files{% endblock %}
+{% block title %}My Shelf{% endblock %}
 {% block body %}
-<nav class="crumbs"><b>All files</b></nav>
-<h1>Everything you've saved.</h1>
-<p class="sub">Your terms, then your subjects, then what kind of thing it is.
-  Filed from what you told the assistant — nothing here needs sorting.</p>
+<div class="dash">
+  <header class="dash-head">
+    <p class="eyebrow">My Shelf{% if nav_term %} · Semester {{ nav_term.term.sequence_no }}{% endif %}</p>
+    <h1>Everything you've saved.</h1>
+  </header>
 
-<h2>Terms</h2>
-{% if terms %}
-<div class="grid">
-  {% for folder in terms %}
-  <a class="folder" href="/files/t/{{ folder.term.id }}">
-    {{ icon.book() }}
-    <span class="name">Semester {{ folder.term.sequence_no }}{% if folder.term.is_active %} · current{% endif %}</span>
-    <span class="meta">{{ folder.count }} file{{ '' if folder.count == 1 else 's' }}</span>
-  </a>
-  {% endfor %}
+  <div class="stats">
+    <a class="stat" href="/files/search"><b>{{ file_count }}</b><span>files saved</span></a>
+    <a class="stat" href="/files/deadlines"><b class="{{ 'warn' if due_count else '' }}">{{ due_count }}</b><span>deadline{{ '' if due_count == 1 else 's' }} due</span></a>
+    {% if nav_term %}<a class="stat" href="/files/t/{{ nav_term.term.id }}">{% else %}<div class="stat">{% endif %}
+      <b>{{ nav_subjects|length }}</b><span>subject{{ '' if nav_subjects|length == 1 else 's' }} this term</span>
+    {% if nav_term %}</a>{% else %}</div>{% endif %}
+  </div>
+
+  <div class="cols">
+    <section class="panel">
+      <div class="panel-head"><h2>Due soon</h2><a href="/files/deadlines">All deadlines</a></div>
+      {% if soon %}
+      <ul class="files">
+        {% for item in soon %}
+        <li><div class="due">
+          <span class="fname">
+            <span class="t">{{ item.title }}</span>
+            <span class="d">{% if item.subject %}{{ item.subject }} · {% endif %}{{ item.due.strftime('%a %d %b') }}, {{ item.due.strftime('%I:%M %p').lstrip('0') }}</span>
+          </span>
+          <span class="when {{ 'soon' if item.days <= 2 else '' }}">
+            {% if item.days == 0 %}today{% elif item.days == 1 %}tomorrow{% else %}in {{ item.days }} days{% endif %}
+          </span>
+        </div></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty"><p>Nothing due. Forward an announcement to the assistant and it lands here.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Recently saved</h2><a href="/files/search">Search all</a></div>
+      {% if recent %}
+      <ul class="files">
+        {% for resource in recent %}
+        <li><a href="/files/r/{{ resource.id }}">
+          <span class="chip {{ 'info' if not resource.storage_ref else '' }}">{{ icon.kind(resource) }}</span>
+          <span class="fname">
+            <span class="t">{{ resource|label }}</span>
+            <span class="d">{{ resource.created_at.strftime('%d %b') }}{% if not resource.subject_id %} · not filed{% endif %}</span>
+          </span>
+          {{ icon.chevron() }}
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty"><p>Nothing yet. Forward a file to the assistant with a caption and it appears here.</p></div>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if nav_subjects %}
+  <section>
+    <div class="panel-head"><h2>Your subjects</h2>{% if nav_term %}<a href="/files/t/{{ nav_term.term.id }}">Semester {{ nav_term.term.sequence_no }}</a>{% endif %}</div>
+    <div class="grid">
+      {% for folder in nav_subjects %}
+      <a class="folder" href="/files/s/{{ folder.subject.id }}">
+        {{ icon.folder() }}
+        <span class="name">{{ folder.subject.name }}</span>
+        <span class="meta">{{ folder.count }} file{{ '' if folder.count == 1 else 's' }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% elif not nav_term %}
+  <div class="empty"><p>No term yet. Message the assistant and tell it which semester you're in
+     and what you're studying — everything hangs off that.</p></div>
+  {% endif %}
+
   {% if unfiled %}
-  <a class="folder quiet tint-info" href="/files/misc">
-    {{ icon.drawer() }}
-    <span class="name">Miscellaneous</span>
-    <span class="meta">{{ unfiled|length }} never filed</span>
-    <span class="blurb">Sent without a subject. Tell the assistant what they are and they move.</span>
-  </a>
+  <p class="unfiled"><a href="/files/misc">{{ unfiled|length }} file{{ '' if unfiled|length == 1 else 's' }} waiting for a subject</a>
+    — tell the assistant what {{ 'it is' if unfiled|length == 1 else 'they are' }} and {{ 'it moves' if unfiled|length == 1 else 'they move' }}.</p>
   {% endif %}
 </div>
-{% else %}
-<div class="empty">
-  <p>No term yet. Message the assistant and tell it which semester you're in
-     and what you're studying — everything hangs off that.</p>
-</div>
-{% endif %}
 
-{% if recent %}
-<h2>Recently saved</h2>
-<ul class="files">
-  {% for resource in recent %}
-  <li><a href="/files/r/{{ resource.id }}">
-    <span class="chip {{ 'info' if not resource.storage_ref else '' }}">{{ icon.kind(resource) }}</span>
-    <span class="fname">
-      <span class="t">{{ resource|label }}</span>
-      <span class="d">{% if resource.title and resource.filename %}{{ resource.filename }} · {% endif %}{{ resource.created_at.strftime('%d %b %Y') }}{% if not resource.subject_id %} · not filed{% endif %}</span>
-    </span>
-    {{ icon.chevron() }}
-  </a></li>
-  {% endfor %}
-</ul>
-{% endif %}
+<style>
+  .dash-head{margin:26px 0 18px}
+  .eyebrow{margin:0 0 6px;font-size:12.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:26px}
+  .stat{display:flex;flex-direction:column;gap:2px;padding:16px 18px;background:var(--card);
+        border:1px solid var(--line);border-radius:var(--radius);text-decoration:none}
+  a.stat:hover{border-color:var(--accent)}
+  .stat b{font-family:"Sora","Helvetica Neue",Arial,sans-serif;font-weight:300;font-size:32px;line-height:1.1;
+          font-variant-numeric:tabular-nums}
+  .stat b.warn{color:var(--warn)}
+  .stat span{font-size:13px;color:var(--muted)}
+  /* minmax(0,…) so a long title truncates instead of pushing its column off screen */
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;margin-bottom:28px}
+  .panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .panel-head h2{margin:0 0 11px}
+  .panel-head a{font-size:13px;color:var(--muted);text-decoration:none}
+  .panel-head a:hover{color:var(--accent)}
+  .unfiled{margin:22px 0 0;font-size:14px;color:var(--muted)}
+  .unfiled a{color:var(--warn)}
+  @media (max-width:1100px){.cols{grid-template-columns:minmax(0,1fr)}}
+  @media (max-width:520px){.stats{gap:8px}.stat{padding:12px}.stat b{font-size:26px}}
+</style>
 {% endblock %}

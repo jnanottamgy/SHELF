@@ -15,7 +15,7 @@
   {% for shelf in shelves %}
   <a class="folder tint-{{ shelf.key }}" href="/files/s/{{ subject.id }}/{{ shelf.key }}">
     {% if shelf.key == 'material' %}{{ icon.stack() }}
-    {% elif shelf.key == 'pyq' %}{{ icon.papers() }}
+    {% elif shelf.key == 'qb' %}{{ icon.papers() }}
     {% else %}{{ icon.notice() }}{% endif %}
     <span class="name">{{ shelf.label }}</span>
     <span class="meta">{{ shelf.count }} file{{ '' if shelf.count == 1 else 's' }}</span>

@@ -39,9 +39,9 @@
     --accent-soft:rgba(207,228,255,.12); --accent-ink:#CFE4FF;
     /* The three shelves, re-picked to sit on navy rather than on cream. */
     --material:#CFE4FF; --material-soft:rgba(207,228,255,.12);
-    --pyq:#E4B46A;      --pyq-soft:rgba(228,180,106,.14);
+    --qb:#E4B46A;       --qb-soft:rgba(228,180,106,.14);
     --info:#7FD4B0;     --info-soft:rgba(127,212,176,.14);
-    --warn:#E4B46A;
+    --warn:#E4B46A; --warn-soft:rgba(228,180,106,.14);
     --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 22px -14px rgba(0,0,0,.75);
     --radius:14px;
     --gutter:16px;
@@ -78,17 +78,6 @@
   .spacer{flex:1}
   .tally{display:flex;gap:14px;font-size:12.5px;color:var(--muted);white-space:nowrap}
   .tally b{color:var(--ink-2);font-weight:600;font-variant-numeric:tabular-nums}
-  form.find{display:flex;gap:8px;padding:0 0 11px}
-  form.find input{
-    flex:1;min-width:0;padding:10px 13px;font-size:16px;color:var(--ink);
-    background:var(--card);border:1px solid var(--line);border-radius:10px;
-  }
-  form.find input::placeholder{color:var(--muted)}
-  form.find input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
-  form.find button{
-    padding:10px 15px;font-size:14.5px;font-weight:600;color:#08101C;
-    background:var(--accent);border:0;border-radius:10px;cursor:pointer;
-  }
   @media (max-width:560px){ .tally{display:none} }
 
   /* ---- breadcrumb ------------------------------------------------------ */
@@ -123,8 +112,8 @@
   .folder .meta{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
   .folder .blurb{font-size:13px;color:var(--ink-2);margin-top:5px;line-height:1.45}
   .folder.tint-material .ico{color:var(--material)}
-  .folder.tint-pyq .ico{color:var(--pyq)}
-  .folder.tint-pyq:hover{border-color:var(--pyq)}
+  .folder.tint-qb .ico{color:var(--qb)}
+  .folder.tint-qb:hover{border-color:var(--qb)}
   .folder.tint-info .ico{color:var(--info)}
   .folder.tint-info:hover{border-color:var(--info)}
   .folder.quiet .name{color:var(--ink-2)}
@@ -139,7 +128,7 @@
   .chip{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;
         font-size:10px;font-weight:700;letter-spacing:.04em;
         background:var(--accent-soft);color:var(--accent-ink)}
-  .chip.pyq{background:var(--pyq-soft);color:var(--pyq)}
+  .chip.qb{background:var(--qb-soft);color:var(--qb)}
   .chip.info{background:var(--info-soft);color:var(--info)}
   .fname{min-width:0;flex:1}
   .fname .t{display:block;font-weight:600;font-size:15.5px;
@@ -174,45 +163,193 @@
   .gate .hint{color:var(--muted);font-size:14.5px}
   .cta{display:inline-block;margin-top:14px;padding:11px 17px;border-radius:10px;
        background:var(--accent);color:#08101C;font-weight:600;text-decoration:none}
+  /* ---- the app: a fixed menu on the left, the page beside it ------------ */
+  body.app{--side:256px}
+  .side{position:fixed;inset:0 auto 0 0;width:var(--side);z-index:30;display:flex;flex-direction:column;
+        gap:18px;padding:20px 14px 16px;background:#0A101C;border-right:1px solid var(--line);
+        overflow-y:auto;overscroll-behavior:contain}
+  .side > .lockup{padding:2px 8px 4px}
+  .nav{display:flex;flex-direction:column;gap:1px;flex:1}
+  .nav a,.nav summary{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;
+        text-decoration:none;color:var(--ink-2);font-size:14.5px;cursor:pointer}
+  .nav a svg{width:18px;height:18px;flex:none;color:var(--muted)}
+  .nav a:hover,.nav summary:hover{background:var(--raised);color:var(--ink)}
+  .nav a[aria-current]{background:var(--accent-soft);color:var(--ink);font-weight:600}
+  .nav a[aria-current] svg{color:var(--accent)}
+  .nav .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav .n{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .nav .n.due{background:var(--warn-soft);color:var(--warn);font-weight:700;padding:1px 7px;border-radius:99px}
+  .nav .dot{width:9px;height:9px;border-radius:3px;flex:none;background:var(--c);margin:0 4px 0 5px}
+  .nav .label{margin:18px 10px 6px;font-size:11.5px;font-weight:700;letter-spacing:.09em;
+              text-transform:uppercase;color:var(--muted)}
+  .nav .label span{font-weight:500;letter-spacing:.04em;text-transform:none;color:var(--accent)}
+  .nav .quiet{color:var(--muted)}
+  .earlier{margin-top:12px}
+  .earlier summary{list-style:none;color:var(--muted);font-size:13.5px}
+  .earlier summary::-webkit-details-marker{display:none}
+  .earlier summary::before{content:"▸";font-size:10px;transition:transform .15s}
+  .earlier[open] summary::before{transform:rotate(90deg)}
+  .side .foot{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:12px}
+  .side .wa{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;text-decoration:none;
+            background:rgba(0,92,75,.35);color:#CFEFE6;font-size:13.5px;font-weight:500}
+  .side .wa svg{width:18px;height:18px;flex:none}
+  .side .wa:hover{background:rgba(0,92,75,.55)}
+  .side .foot .row{display:flex;gap:14px;padding:0 10px;font-size:12.5px;color:var(--muted)}
+  .side .foot .row a{color:var(--muted);text-decoration:none}
+  .side .foot .row a:hover{color:var(--ink)}
+  .side .foot form{margin:0 0 0 auto}
+  .side .foot button{background:none;border:0;padding:0;font:inherit;color:var(--muted);cursor:pointer}
+  .side .foot button:hover{color:var(--ink)}
+  .pagefind{position:relative;margin:4px 0 22px;max-width:560px}
+  .pagefind svg{position:absolute;left:13px;top:50%;width:17px;height:17px;transform:translateY(-50%);
+                color:var(--muted);pointer-events:none}
+  .pagefind input{width:100%;padding:11px 14px 11px 39px;font-size:15.5px;color:var(--ink);
+                  background:var(--card);border:1px solid var(--line);border-radius:11px}
+  .pagefind input::placeholder{color:var(--muted)}
+  .pagefind input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .nomatch{color:var(--muted);font-size:14.5px;margin:6px 2px}
+  /* a thin sweep under the box while a live search is in flight */
+  .pagefind::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;border-radius:2px;
+                   background:linear-gradient(90deg,transparent,var(--accent),transparent);
+                   background-size:40% 100%;background-repeat:no-repeat;opacity:0;transition:opacity .2s}
+  .pagefind.busy::after{opacity:.8;animation:sweep 0.9s linear infinite}
+  @keyframes sweep{from{background-position:-40% 0}to{background-position:140% 0}}
+  .live-results{margin-bottom:24px}
+  @media (prefers-reduced-motion:reduce){.pagefind.busy::after{animation:none}}
+  .main{margin-left:var(--side);padding:8px 40px 60px;max-width:calc(1060px + var(--side))}
+  .mbar,.scrim{display:none}
+  @media (max-width:880px){
+    .side{transform:translateX(-100%);transition:transform .22s ease;box-shadow:0 0 40px rgba(0,0,0,.6)}
+    body.nav-open .side{transform:none}
+    .scrim:not([hidden]){display:block;position:fixed;inset:0;z-index:25;background:rgba(3,6,12,.6)}
+    .mbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20;
+          padding:10px var(--gutter);padding-top:calc(10px + env(safe-area-inset-top,0px));
+          background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(10px);
+          border-bottom:1px solid var(--line)}
+    .mbar .menu{display:grid;place-items:center;width:38px;height:38px;border-radius:9px;border:1px solid var(--line);
+                background:var(--card);color:var(--ink);cursor:pointer}
+    .mbar .menu svg{width:20px;height:20px}
+    .main{margin-left:0;padding:4px var(--gutter) 48px}
+  }
+
 </style>
 </head>
-<body>
+<body class="{{ 'app' if signed_in is not defined or signed_in else 'out' }}">
 {% if signed_in is not defined or signed_in %}
-<header class="bar">
-  <div class="wrap">
-    <div class="row">
-      <a class="lockup" href="/files" aria-label="SHELF — all files">
-        {{ logomark(24) }}<span class="wordmark">SHELF</span>
-      </a>
-      <span class="spacer"></span>
-      <div class="tally">
-        <span><b>{{ file_count }}</b> saved</span>
-        <span><a href="/files/deadlines" style="text-decoration:none"><b>{{ due_count }}</b> due</a></span>
-      </div>
-    </div>
-    <form class="find" method="get" action="/files/search" role="search">
-      <input type="search" name="q" value="{{ query }}" autocomplete="off"
-             placeholder="Search everything you've saved" aria-label="Search your files">
-      <button type="submit">Search</button>
-    </form>
-  </div>
+<header class="mbar">
+  <button class="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Open menu">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="lockup" href="/files" aria-label="SHELF — home">{{ logomark(22) }}<span class="wordmark">SHELF</span></a>
 </header>
-{% endif %}
+<div class="scrim" hidden></div>
 
-<main class="wrap">
+<aside class="side" id="side" aria-label="Menu">
+  <a class="lockup" href="/files" aria-label="SHELF — home">{{ logomark(24) }}<span class="wordmark">SHELF</span></a>
+
+
+  <nav class="nav">
+    <a href="/files" {% if path == '/files' %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>
+      Home</a>
+    {% if nav_term %}
+    <a href="/files/t/{{ nav_term.term.id }}" {% if path.startswith(('/files/t/', '/files/s/', '/files/search')) %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>
+      Subjects<span class="n">{{ nav_subjects|length }}</span></a>
+    {% endif %}
+    <a href="/files/deadlines" {% if path.startswith('/files/deadlines') %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
+      Deadlines{% if due_count %}<span class="n due">{{ due_count }}</span>{% endif %}</a>
+
+    {% if nav_earlier %}
+    <details class="earlier">
+      <summary>Earlier terms</summary>
+      {% for folder in nav_earlier %}
+      <a href="/files/t/{{ folder.term.id }}"><span class="t">Semester {{ folder.term.sequence_no }}</span><span class="n">{{ folder.count }}</span></a>
+      {% endfor %}
+    </details>
+    {% endif %}
+  </nav>
+
+  <div class="foot">
+    {% if whatsapp_url %}
+    <a class="wa" href="{{ whatsapp_url }}" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/></svg>
+      Add or change files in WhatsApp</a>
+    {% endif %}
+    <div class="row">
+      <a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+      <form method="post" action="/files/signout"><button type="submit">Sign out</button></form>
+    </div>
+  </div>
+</aside>
+
+<main class="main">
   {% block body %}{% endblock %}
-
-  <footer>
-    {% if signed_in is not defined or signed_in %}
-    <a href="/files">All files</a>
-    <a href="/files/deadlines">Deadlines</a>
-    {% endif %}
-    <a href="/privacy">Privacy</a>
-    <a href="/terms">Terms</a>
-    {% if signed_in is not defined or signed_in %}
-    <form method="post" action="/files/signout"><button type="submit">Sign out</button></form>
-    {% endif %}
-  </footer>
 </main>
+<script>
+  /* Phone menu: the sidebar slides over the page; the scrim or Escape closes it. */
+  (function () {
+    var btn = document.querySelector('.menu'), side = document.getElementById('side'),
+        scrim = document.querySelector('.scrim');
+    function set(open) {
+      document.body.classList.toggle('nav-open', open);
+      btn.setAttribute('aria-expanded', open); scrim.hidden = !open;
+    }
+    btn.addEventListener('click', function () { set(!document.body.classList.contains('nav-open')); });
+    scrim.addEventListener('click', function () { set(false); });
+    addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
+  })();
+
+  /* Live search: results follow the typing. Enter still submits normally, so it works without JS. */
+  (function () {
+    var form = document.querySelector('form.pagefind[data-live]');
+    if (!form || !window.fetch || !window.DOMParser) return;
+    var input = form.querySelector('input'),
+        onResultsPage = document.getElementById('results'),
+        out = onResultsPage || document.querySelector('.live-results'),
+        browse = document.querySelector('[data-browse]'),
+        blurb = document.querySelector('main .sub'),
+        timer = null, inflight = null, last = input.value.trim();
+    var MIN = 2;  /* the server ignores one-letter words */
+
+    function show(html) {
+      out.innerHTML = html;
+      if (!onResultsPage) { out.hidden = !html; if (browse) browse.hidden = !!html; }
+    }
+    function run() {
+      var q = input.value.trim();
+      if (q === last) return;
+      last = q;
+      if (inflight) inflight.abort();
+      if (onResultsPage) history.replaceState(null, '', q ? '?q=' + encodeURIComponent(q) : location.pathname);
+      if (!q) { show(''); return; }
+      if (!q.split(/\s+/).some(function (w) { return w.length >= MIN; })) {
+        show('<p class="nomatch">Keep typing, at least ' + MIN + ' letters.</p>');
+        return;
+      }
+      inflight = new AbortController();
+      form.classList.add('busy');
+      fetch(form.action + '?q=' + encodeURIComponent(q), { signal: inflight.signal, credentials: 'same-origin' })
+        .then(function (r) { return r.text(); })
+        .then(function (text) {
+          var doc = new DOMParser().parseFromString(text, 'text/html'),
+              found = doc.getElementById('results'), sub = doc.querySelector('main .sub');
+          show(found ? found.innerHTML : '');
+          if (onResultsPage && blurb && sub) blurb.textContent = sub.textContent;
+        })
+        .catch(function () {})
+        .then(function () { form.classList.remove('busy'); });
+    }
+    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 180); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Escape') { input.value = ''; run(); } });
+  })();
+</script>
+{% else %}
+<main class="wrap">
+  {{ self.body() }}
+  <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+</main>
+{% endif %}
 </body>
 </html>

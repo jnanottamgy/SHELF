@@ -17,6 +17,7 @@ no lookup is ever by id alone -- ``user_id`` is in the WHERE clause even where
 the join already implies it.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -30,6 +31,9 @@ from shelf.models import Deadline, Resource, Subject, Term
 # and it avoids depending on a tzdata package being installed. Defined here
 # because there is no users.timezone column yet -- when there is, this becomes
 # the default rather than the rule. Must agree with the assistant's gates.IST.
+#: Words this short match whole words only; longer ones match anywhere inside a name.
+SHORT_WORD = 2
+
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -150,14 +154,14 @@ class LibraryRepository:
             Resource.subject_id == subject_id,
             Resource.status == "ready",
         )
+        # stored_as: a row still saying "pyq" is on the Question Bank shelf, migrated or not.
+        on_it = Resource.category.in_(categories.stored_as(shelf))
         if shelf == categories.DEFAULT:
             # The default shelf also holds everything filed before anyone was
             # asked which shelf it belonged on, which is what NULL means here.
-            query = query.where(
-                (Resource.category == shelf) | (Resource.category.is_(None))
-            )
+            query = query.where(on_it | (Resource.category.is_(None)))
         else:
-            query = query.where(Resource.category == shelf)
+            query = query.where(on_it)
         return self._newest_first(query)
 
     def term_admin(self, user_id: int, term_id: int) -> list[Resource]:
@@ -239,16 +243,17 @@ class LibraryRepository:
             Resource.user_id == user_id, Resource.status == "ready"
         )
         for term in terms:
-            if not term.strip():
+            term = term.strip()
+            if not term:
                 continue
-            pattern = f"%{term.strip()}%"
-            query = query.where(
-                or_(
-                    Resource.title.ilike(pattern),
-                    Resource.body.ilike(pattern),
-                    Resource.filename.ilike(pattern),
-                )
-            )
+            columns = (Resource.title, Resource.body, Resource.filename)
+            if len(term) <= SHORT_WORD:
+                # "os" must find "OS_Unit2.pdf", not "Prospectus": whole word only.
+                # [:alnum:] rather than \m, which counts "_" as a letter.
+                pattern = f"(^|[^[:alnum:]]){re.escape(term)}([^[:alnum:]]|$)"
+                query = query.where(or_(*(column.op("~*")(pattern) for column in columns)))
+            else:
+                query = query.where(or_(*(column.ilike(f"%{term}%") for column in columns)))
         return self._newest_first(query, limit=limit)
 
     def counts(self, user_id: int, now: datetime) -> tuple[int, int]:

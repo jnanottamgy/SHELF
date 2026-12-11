@@ -106,6 +106,8 @@ class Settings(BaseSettings):
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""
     r2_bucket_name: str = ""
+    # Dev only, and ignored in prod: with no R2, files are read from this folder.
+    local_store_dir: str = ""
 
     @property
     def is_prod(self) -> bool:

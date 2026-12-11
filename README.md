@@ -233,11 +233,15 @@ be one: a derived tree cannot disagree with what is actually filed, while a
 real one would need creating, renaming, moving and repairing that the student
 never asked for.
 
-**Three fixed shelves** (`shelf/categories.py`): Material, PYQ & Questions,
+**Three fixed shelves** (`shelf/categories.py`): Material, Question Bank,
 Info & Admin. The shelf is inferred from what the student said — "dbms previous
-year papers" → `pyq` — but resolves to one of three rather than being stored
+year papers" → `qb` — but resolves to one of three rather than being stored
 verbatim. Free-form types grow a folder per phrasing ("notes", "note", "lecture
 notes"), and forty folders in a subject is worse than no drive at all.
+
+The Question Bank shelf was called `pyq` until 2026-11-29. A row the assistant's
+migration has not reached yet, or an old `/files/s/<id>/pyq` link, still reads as
+`qb` (`categories.RENAMED`), so the rename never hides a file or breaks a link.
 
 All three render in every subject even when empty. A tree whose shape depends
 on what is already in it cannot be learned. `category IS NULL` is **not** a

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from shelf import categories, sessions
 from shelf.config import settings
 from shelf.google import FakeGoogle
+from shelf.library import LibraryRepository
 from shelf.models import Deadline, Resource, Subject, Term, User, WebSession
 from shelf.storage import MemoryStore
 from tests.conftest import issue_link, make_student, sign_in, sign_in_with_google
@@ -36,14 +37,14 @@ class Stock:
     """One term, two subjects, and a file on each shelf plus an unfiled one.
 
     A dataclass rather than a dict so a test names the row it means and the
-    checker agrees -- ``stock.pyq.subject_id`` says what ``made.pyq`` only
+    checker agrees -- ``stock.qb.subject_id`` says what ``made.qb`` only
     implied.
     """
 
     term: Term
     dbms: Subject
     material: Resource
-    pyq: Resource
+    qb: Resource
     info: Resource
     legacy: Resource
     unfiled: Resource
@@ -78,9 +79,9 @@ def stock(db: Session, user: User) -> Stock:
             subject_id=subjects["DBMS"].id, title="unit 2", body="notes",
             category=categories.MATERIAL,
         ),
-        pyq=add(
+        qb=add(
             subject_id=subjects["DBMS"].id, title="2025 paper", body="questions",
-            category=categories.PYQ,
+            category=categories.QB,
         ),
         info=add(
             subject_id=subjects["Operating Systems"].id, title="exam timetable",
@@ -177,9 +178,10 @@ class TestStayingIn:
         assert "Everything you" in web.get("/files").text
 
     def test_a_third_browser_evicts_the_least_recently_used(
-        self, db_session: Session
+        self, db_session: Session, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Evict, never refuse: the person who hits this just replaced a phone."""
+        monkeypatch.setattr(settings, "web_devices", 2)  # pinned: not whatever .env says
         student = make_student(db_session)
         now = datetime.now(tz=UTC)
         ids = []
@@ -217,7 +219,7 @@ class TestTheTree:
             "/files", "/files/misc", "/files/deadlines", "/files/search?q=unit",
             f"/files/t/{term_id}", f"/files/t/{term_id}/admin",
             f"/files/s/{subject_id}", f"/files/s/{subject_id}/material",
-            f"/files/s/{subject_id}/pyq", f"/files/s/{subject_id}/info",
+            f"/files/s/{subject_id}/qb", f"/files/s/{subject_id}/info",
             f"/files/r/{made.material.id}",
         ):
             assert web.get(page).status_code == 200, page
@@ -253,6 +255,44 @@ class TestTheTree:
 
         page = web.get(f"/files/s/{made.material.subject_id}/material").text
         assert "filed before shelves existed" in page
+
+    def test_an_old_pyq_link_opens_the_question_bank(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        """The shelf was renamed pyq -> qb; links already sent must still land."""
+        student = make_student(db_session)
+        made = stock(db_session, student)
+        sign_in(web, db_session, student)
+        subject_id = made.qb.subject_id
+
+        old = web.get(f"/files/s/{subject_id}/pyq", follow_redirects=False)
+        assert old.status_code == 301
+        assert old.headers["location"] == f"/files/s/{subject_id}/qb"
+        page = web.get(f"/files/s/{subject_id}/pyq", follow_redirects=True).text
+        assert "Question Bank" in page
+        assert "2025 paper" in page
+
+    def test_a_row_still_saying_pyq_is_on_the_question_bank(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        """Before the assistant's migration reaches a database, its rows still say
+        pyq. They belong on the Question Bank, not on Material."""
+        student = make_student(db_session)
+        made = stock(db_session, student)
+        subject_id = made.dbms.id
+        db_session.add(
+            Resource(
+                user_id=student.id, subject_id=subject_id, status="ready",
+                title="old question bank", body="x", category="pyq", created_at=NOW,
+            )
+        )
+        db_session.commit()
+        sign_in(web, db_session, student)
+
+        assert "old question bank" in web.get(f"/files/s/{subject_id}/qb").text
+        assert "old question bank" not in web.get(f"/files/s/{subject_id}/material").text
+        shelves = LibraryRepository(db_session).shelves(student.id, subject_id)
+        assert {shelf.key: shelf.count for shelf in shelves}[categories.QB] == 2
 
     def test_the_term_drawer_gathers_info_from_every_subject(
         self, web: TestClient, db_session: Session
@@ -372,6 +412,32 @@ class TestSomeoneElsesFiles:
         sign_in(web, db_session, mine)
 
         assert "2025 paper" not in web.get("/files/search?q=paper").text
+
+    def test_a_two_letter_code_matches_whole_words_only(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        """Students type subject codes: "os" is OS, never the "os" inside another word."""
+        student = make_student(db_session)
+        made = stock(db_session, student)
+        for title, filename in (
+            ("OS Unit 2 Notes", None),
+            (None, "OS_Unit3.pdf"),
+            ("College prospectus", None),
+        ):
+            db_session.add(
+                Resource(
+                    user_id=student.id, subject_id=made.dbms.id, status="ready",
+                    title=title, filename=filename, created_at=NOW,
+                )
+            )
+        db_session.commit()
+        sign_in(web, db_session, student)
+
+        page = web.get("/files/search?q=os").text
+        assert "OS Unit 2 Notes" in page
+        assert "OS_Unit3.pdf" in page
+        assert "prospectus" not in page
+        assert "OS Unit 2 Notes" not in web.get("/files/search?q=o").text
 
 
 class TestThePublicSite:

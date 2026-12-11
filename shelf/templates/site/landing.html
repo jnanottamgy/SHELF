@@ -8,7 +8,7 @@
    The idea: the logomark is already two extruded isometric slabs -- a shelf. So
    the fixed half is that mark, built for real in 3D, and it performs the
    product: the class group's forwarded chaos falls in, gets caught, and files
-   itself onto Material, PYQ and Info. The last quarter folds the shelves into
+   itself onto Material, Question Bank and Info. The last quarter folds the shelves into
    the exact mark on the browser tab.
 
    Why no Three.js: the mark is *isometric*, not perspective, so the projection
@@ -43,7 +43,7 @@
     --sky:#CFE4FF;
     --line:rgba(207,228,255,.13);
     /* The three shelves keep the colours the library already uses. */
-    --material:#CFE4FF; --pyq:#E4B46A; --info:#7FD4B0;
+    --material:#CFE4FF; --qb:#E4B46A; --info:#7FD4B0;
 
     --display:"Sora","Helvetica Neue",Arial,sans-serif;
     --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -93,7 +93,7 @@
   .legend.on{opacity:1}
   .legend span{display:flex;align-items:center;gap:8px}
   .legend i{width:11px;height:11px;display:block}
-  .legend i.m{background:var(--material)} .legend i.p{background:var(--pyq)}
+  .legend i.m{background:var(--material)} .legend i.p{background:var(--qb)}
   .legend i.f{background:var(--info)}
   /* Bottom right, opposite the legend: at the top it sat in the plates' own
      flight path and a falling plate went straight through the words. */
@@ -135,7 +135,13 @@
   .hero-read{margin:auto 0}
   .lede{font-family:var(--display);font-weight:200;font-size:var(--t3);line-height:1.3;
         letter-spacing:-.02em;color:var(--bone);margin:0;max-width:24ch}
-  .under{margin:24px 0 0;color:var(--read);max-width:34ch}
+  .under{margin:24px 0 0;color:var(--bone);max-width:30ch;font-size:clamp(19px,1.6vw,23px);
+         line-height:1.45;font-weight:500}
+  /* a highlighter stroke in the shelf colours: the three things it files, picked out */
+  .under mark{color:inherit;background:linear-gradient(transparent 58%,rgba(207,228,255,.38) 58%);
+              padding:0 2px}
+  .under mark:nth-of-type(2){background-image:linear-gradient(transparent 58%,rgba(228,180,106,.45) 58%)}
+  .under mark:nth-of-type(3){background-image:linear-gradient(transparent 58%,rgba(127,212,176,.42) 58%)}
   .start{margin-top:32px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
   .btn{display:inline-block;padding:15px 24px;background:var(--sky);color:#08101C;
        font:600 var(--t5)/1 var(--body);text-decoration:none;border:0;cursor:pointer;
@@ -171,6 +177,32 @@
              color:var(--bone);margin:24px -28px -30px;padding:15px 28px 26px;
              font-size:var(--t5);font-weight:600}
 
+  /* four real exchanges, in WhatsApp's own dark colours so they read as the chat at a glance */
+  .wa{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:34px;max-width:46rem}
+  .wa-chat{margin:0;background:#0B141A;border:1px solid var(--line);padding:0 12px 14px;
+           display:flex;flex-direction:column;gap:6px;font:400 14.5px/1.4 var(--body)}
+  .wa-chat figcaption{display:flex;align-items:center;gap:9px;margin:0 -12px 8px;padding:11px 14px;
+           background:#1F2C34;color:var(--read);font-size:13.5px;font-weight:500}
+  .wa-chat figcaption span{width:20px;height:20px;display:grid;place-items:center;flex:none;
+           background:var(--sky);color:#08101C;font-size:11px;font-weight:700}
+  .wa-chat .msg{max-width:88%;padding:7px 9px 6px;border-radius:8px;color:#E9EDEF;position:relative}
+  .wa-chat .out{align-self:flex-end;background:#005C4B;border-top-right-radius:0}
+  .wa-chat .in{align-self:flex-start;background:#1F2C34;border-top-left-radius:0}
+  .wa-chat .msg b{display:block;font-weight:600;margin-bottom:2px}
+  .wa-chat .msg b.sp{margin-top:8px}
+  .wa-chat time{float:right;margin:7px 0 -3px 10px;font-size:11px;color:rgba(233,237,239,.6)}
+  .wa-chat .doc{display:flex;align-items:center;gap:9px;background:rgba(0,0,0,.18);
+           border-radius:6px;padding:8px;margin-bottom:5px;font-size:13.5px;overflow-wrap:anywhere}
+  .wa-chat .doc i{font-style:normal;font-size:10px;font-weight:700;flex:none;padding:5px 4px;
+           background:#E4B46A;color:#08101C;border-radius:3px}
+  .wa-chat .doc small{margin-left:auto;padding-left:6px;color:rgba(233,237,239,.6);flex:none}
+  .wa-chat .due{display:block;padding:5px 0 5px 10px;border-left:2px solid #E4B46A;margin-top:6px}
+  .wa-chat .due small{display:block;font-size:12.5px;color:rgba(233,237,239,.65)}
+  .wa-chat .btns{align-self:flex-start;display:flex;gap:4px;width:88%}
+  .wa-chat .btns span{flex:1;text-align:center;background:#1F2C34;color:#53BDEB;
+           padding:7px;border-radius:8px;font-weight:500}
+  @media (max-width:620px){.wa{grid-template-columns:1fr}}
+
   /* small proof beside text */
   /* Stacked, and the picture takes the whole measure. Side by side it was
      360px of a 900px screenshot -- 40%, which turns its own text into grey
@@ -185,6 +217,32 @@
         border-top:2px solid var(--sky);padding-top:15px}
   .shot img{width:125%;max-width:none;height:auto;display:block}
   .mod .txt{min-width:0}
+  /* The folder tree, drawn in markup: a picture of it would go stale, this cannot. */
+  .tree{background:var(--deep-2);border:1px solid var(--line);padding:0 0 18px;
+        font:400 15px/1.2 var(--body);color:var(--read)}
+  .tree .bar{display:flex;justify-content:space-between;padding:11px 16px;margin-bottom:12px;
+             border-bottom:1px solid var(--line);color:var(--steel-2);font-size:13px;letter-spacing:.04em}
+  .tree .bar span:first-child{color:var(--steel);font-family:var(--display);font-weight:600}
+  .tree ul{list-style:none;margin:0;padding:0 0 0 18px}
+  .tree > ul{padding-left:16px}
+  .tree li{position:relative;padding-left:16px}
+  .tree ul ul li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--line)}
+  .tree ul ul li:last-child::before{bottom:auto;height:15px}
+  .tree ul ul li::after{content:"";position:absolute;left:0;top:15px;width:11px;border-top:1px solid var(--line)}
+  .tree .n{display:inline-flex;align-items:baseline;gap:8px;padding:6px 0}
+  .tree .term{font-family:var(--display);font-weight:300;font-size:var(--t3);color:var(--bone)}
+  .tree .term em{font:500 11px/1 var(--body);font-style:normal;letter-spacing:.08em;
+                 text-transform:uppercase;color:#08101C;background:var(--sky);padding:4px 7px}
+  .tree .sub{font-weight:600;color:var(--bone)}
+  .tree .sh::before{content:"";width:9px;height:9px;flex:none;align-self:center}
+  .tree .sh.m::before{background:var(--material)} .tree .sh.p::before{background:var(--qb)}
+  .tree .sh.a::before{background:var(--info)}
+  .tree .sh i{font-style:normal;font-size:12px;color:var(--steel-2)}
+  .tree .f{color:var(--read)}
+  .tree .f small{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--steel-2);
+                 border:1px solid var(--line);padding:2px 5px}
+  .tree .e{color:var(--steel-2);font-style:italic}
+  @media (max-width:620px){.tree{font-size:14px}.tree ul{padding-left:12px}.tree li{padding-left:13px}}
   .mod p{font-size:var(--t5);margin:0;color:var(--read)}
 
   /* input half / output half -- released from the column, full width */
@@ -276,6 +334,9 @@
              padding:8px 12px;font:400 var(--t5)/1 var(--body);cursor:pointer;
              transition:color .14s,background .14s}
   .try .chip:hover{color:#08101C;background:var(--sky)}
+  .try .chip,.try .out .fk{display:inline-flex;align-items:center;gap:7px}
+  .try .ico{width:15px;height:15px;flex:none}
+  .try .out .fk{vertical-align:-2px;color:var(--bone)}
 
   /* entrances */
   .rise{opacity:0;transform:translateY(22px);
@@ -345,7 +406,7 @@
     <span class="stage-note">your shelf, assembling</span>
     <div class="legend" id="legend">
       <span><i class="m"></i>Material</span>
-      <span><i class="p"></i>PYQ</span>
+      <span><i class="p"></i>Question Bank</span>
       <span><i class="f"></i>Info</span>
     </div>
   </div>
@@ -357,9 +418,8 @@
     <header class="hero">
       <div class="hero-read">
       <p class="lede rise">Forward it once. Ask for it whenever.</p>
-      <p class="under rise">One WhatsApp contact that files the notes, slides and
-        deadlines you forward, and gives them back when you ask in plain words.
-        No app to install, no folders to make.</p>
+      <p class="under rise">One WhatsApp contact that files the <mark>notes</mark>,
+        <mark>slides</mark> and <mark>deadlines</mark> you forward.</p>
       <div class="start rise">
         {% if visitor %}<a class="btn" href="/buy">Buy now, ₹{{ rupees }} a month</a>
         {% else %}<a class="btn" href="/auth/google">Start, ₹{{ rupees }} a month</a>{% endif %}
@@ -375,17 +435,42 @@
       <p class="rise say">Nothing to set up on the day you need it. The filing already
         happened, in the chat you were already in.</p>
 
-      <div class="slip rise">
-        <h4>The moment you send it</h4>
-        <div class="row"><b>Forward from the class group</b><span class="dots"></span><span>one tap</span></div>
-        <div class="row"><b>It reads your caption, not the filename</b><span class="dots"></span><span>2 sec</span></div>
-        <h4>Before you put the phone down</h4>
-        <div class="row"><b>Filed under its subject and shelf</b><span class="dots"></span><span>one reply</span></div>
-        <div class="row"><b>Told exactly where it went</b><span class="dots"></span><span>1 message</span></div>
-        <h4>Any week after that</h4>
-        <div class="row"><b>Ask the way you'd ask a friend</b><span class="dots"></span><span>“dbms unit 3”</span></div>
-        <div class="row"><b>It comes back</b><span class="dots"></span><span>the file itself</span></div>
-        <div class="tot"><span>Everything you forwarded, on one shelf</span><span>₹{{ rupees }}/month</span></div>
+      <div class="wa rise">
+        <figure class="wa-chat">
+          <figcaption><span>1</span>Forward it with a caption</figcaption>
+          <div class="msg out">
+            <span class="doc"><i>PDF</i>maths_unit3.pdf<small>4 MB</small></span>
+            maths unit3 notes<time>9:41</time></div>
+          <div class="msg in"><b>📥 Added to your shelf</b>
+            Saved maths_unit3.pdf as “Maths Unit 3 Notes” under Mathematics.<time>9:41</time></div>
+        </figure>
+
+        <figure class="wa-chat">
+          <figcaption><span>2</span>Ask the way you'd ask a friend</figcaption>
+          <div class="msg out">send cs pyqs<time>22:07</time></div>
+          <div class="msg in">
+            <span class="doc"><i>PDF</i>Computer Science Previous Year Papers<small>2 MB</small></span>
+            <time>22:07</time></div>
+        </figure>
+
+        <figure class="wa-chat">
+          <figcaption><span>3</span>Forward the announcement</figcaption>
+          <div class="msg out">DBMS mini project report due 26th nov<time>13:15</time></div>
+          <div class="msg in"><b>📅 Coming up</b>
+            Saved “DBMS Mini Project Report”, due Thu 26 Nov, 11:59 PM.
+            <b class="sp">⏰ Reminder</b>Want a reminder a day before?<time>13:15</time></div>
+          <div class="btns"><span>Yes</span><span>No</span></div>
+        </figure>
+
+        <figure class="wa-chat">
+          <figcaption><span>4</span>Ask what's coming up</figcaption>
+          <div class="msg out">whats due this week<time>08:30</time></div>
+          <div class="msg in"><b>📅 Coming up</b>
+            <span class="due">DBMS Mini Project Report<small>Thu 26 Nov, 11:59 PM</small></span>
+            <span class="due">OS Assignment 2<small>Sat 28 Nov, 11:59 PM</small></span>
+            <span class="due">Maths CIE 3<small>Mon 30 Nov, 9:00 AM</small></span>
+            <time>08:30</time></div>
+        </figure>
       </div>
 
       <div class="try rise">
@@ -396,9 +481,9 @@
           <button class="btn" type="button" id="go">File it</button>
         </div>
         <div class="chips">
-          <button class="chip" type="button">dbms unit3 notes</button>
-          <button class="chip" type="button">DCN previous year papers</button>
-          <button class="chip" type="button">3rd yr syllabus</button>
+          <button class="chip" type="button">maths unit3 notes.pdf</button>
+          <button class="chip" type="button">computer science previous year papers.pdf</button>
+          <button class="chip" type="button">3rd yr syllabus.pdf</button>
           <button class="chip" type="button">IMG-20261031-WA0042.jpg</button>
         </div>
         <p class="out" id="filed" aria-live="polite">A scanner's filename says nothing, so
@@ -412,9 +497,40 @@
         is empty. A tree whose shape depends on what is already in it cannot be learned.</p>
 
       <div class="mod rise">
-        <div class="shot"><img src="/static/shots/home.png" width="900" height="470"
-             alt="The files home: Semester 5 with ten files, and the most recently saved ones listed."
-             loading="lazy"></div>
+        <div class="tree" role="tree" aria-label="An example shelf: one term, its subjects, and three shelves in each">
+          <div class="bar"><span>shelf</span><span>/files</span></div>
+          <ul>
+            <li role="treeitem" aria-expanded="true"><span class="n term">Semester 5<em>current</em></span>
+              <ul>
+                <li role="treeitem" aria-expanded="true"><span class="n sub">Mathematics</span>
+                  <ul>
+                    <li><span class="n sh m">Material<i>2</i></span>
+                      <ul>
+                        <li><span class="n f">Maths Unit 3 Notes<small>pdf</small></span></li>
+                        <li><span class="n f">Maths Unit 4 Notes<small>pdf</small></span></li>
+                      </ul></li>
+                    <li><span class="n sh p">Question Bank<i>1</i></span>
+                      <ul><li><span class="n f">Maths CIE 2 Paper<small>jpg</small></span></li></ul></li>
+                    <li><span class="n sh a">Info &amp; Admin<i>0</i></span>
+                      <ul><li><span class="n e">empty, still here</span></li></ul></li>
+                  </ul></li>
+                <li role="treeitem" aria-expanded="true"><span class="n sub">Computer Science</span>
+                  <ul>
+                    <li><span class="n sh m">Material<i>1</i></span>
+                      <ul><li><span class="n f">CS Unit 1 Slides<small>pdf</small></span></li></ul></li>
+                    <li><span class="n sh p">Question Bank<i>1</i></span>
+                      <ul><li><span class="n f">Computer Science Previous Year Papers<small>pdf</small></span></li></ul></li>
+                    <li><span class="n sh a">Info &amp; Admin<i>1</i></span>
+                      <ul><li><span class="n f">Lab Internals Schedule<small>jpg</small></span></li></ul></li>
+                  </ul></li>
+                <li><span class="n sub">Miscellaneous</span>
+                  <ul>
+                    <li><span class="n sh a">Info &amp; Admin<i>1</i></span>
+                      <ul><li><span class="n f">3rd Year Syllabus<small>pdf</small></span></li></ul></li>
+                  </ul></li>
+              </ul></li>
+          </ul>
+        </div>
         <div class="txt">
           <h3>Your terms, then your subjects</h3>
           <p>A folder here is a question the database answers, not a row somebody made.
@@ -424,11 +540,11 @@
 
       <div class="mod rise">
         <div class="shot"><img src="/static/shots/shelves.png" width="900" height="360"
-             alt="A subject page showing the Material, PYQ and Info shelves side by side."
+             alt="A subject page showing the Material, Question Bank and Info shelves side by side."
              loading="lazy"></div>
         <div class="txt">
-          <h3>Material, PYQ, Info &amp; Admin</h3>
-          <p>Say “previous year papers” and it lands on PYQ. Free-form types grow a folder
+          <h3>Material, Question Bank, Info &amp; Admin</h3>
+          <p>Say “previous year papers” and it lands on Question Bank. Free-form types grow a folder
             per phrasing, and forty folders in one subject is worse than no drive at all.</p>
         </div>
       </div>
@@ -729,9 +845,9 @@
   requestAnimationFrame(frame);
 
   /* ---- the live thing: hand it a filename, watch it land ----------- */
-  var PYQ = /\b(pyq|previous year|question bank|qb|papers?|cie|see|model answers?)\b/i;
+  var QB = /\b(pyq|previous year|question bank|qb|papers?|cie|see|model answers?)\b/i;
   var INFO = /\b(syllabus|time ?table|circular|notice|announcement|calendar|scheme)\b/i;
-  var SHORT = { yr: 'Year', u: 'Unit', dbms: 'DBMS', dcn: 'DCN', aiml: 'AIML', pyq: 'PYQ',
+  var SHORT = { yr: 'Year', u: 'Unit', dbms: 'DBMS', dcn: 'DCN', aiml: 'AIML', pyq: 'PYQ', qb: 'QB',
                 sem: 'Semester', fafl: 'FAFL', bda: 'BDA', ppt: 'Slides', qb: 'Question Bank',
                 cie: 'CIE', see: 'SEE', os: 'OS', se: 'SE' };
   var SCANNER = /^(camscanner|img[-_ ]?\d|whatsapp (image|document)|doc|scan|image|photo)/i;
@@ -740,6 +856,20 @@
     return String(s).replace(/[<>&]/g, function (c) {
       return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; });
   }
+  /* A file-type mark: the eye tells a PDF from a photo before it reads the name. */
+  var ICONS = {
+    pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+         '<path d="M14 3v5h5"/><path d="M8.5 16v-3h1.2a1 1 0 0 1 0 2H8.5m4.5 1v-3h.8a1.5 1.5 0 0 1 0 3z"/>',
+    img: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/>' +
+         '<path d="m21 16-5-5-9 9"/>'
+  };
+  function icon(raw) {
+    var kind = /\.(jpe?g|png|webp|heic|gif)$/i.test(raw) ? 'img' : 'pdf';
+    return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-label="' +
+      (kind === 'img' ? 'Image' : 'PDF') + '" role="img">' + ICONS[kind] + '</svg>';
+  }
+  function named(raw) { return '<b class="fk">' + icon(raw) + esc(raw) + '</b>'; }
   function tidy(raw) {
     return raw.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_+/g, ' ')
       /* "unit3" is one word to a scanner and two to a student. */
@@ -756,13 +886,13 @@
     raw = (raw || '').trim();
     if (!raw) return;
     if (SCANNER.test(raw)) {
-      out.innerHTML = '<b>' + esc(raw) + '</b> . A scanner’s filename says nothing, ' +
+      out.innerHTML = named(raw) + '. A scanner’s filename says nothing, ' +
         'so this one waits for you to say what it is. That ask is the whole feature.';
       return;
     }
-    var shelf = PYQ.test(raw) ? 1 : INFO.test(raw) ? 2 : 0;
-    out.innerHTML = 'Saved as <b>' + esc(tidy(raw)) + '</b>, filed on <b>' +
-      ['Material', 'PYQ &amp; Questions', 'Info &amp; Admin'][shelf] + '</b>.';
+    var shelf = QB.test(raw) ? 1 : INFO.test(raw) ? 2 : 0;
+    out.innerHTML = 'Saved ' + named(raw) + ' as <b>' + esc(tidy(raw)) + '</b>, filed on <b>' +
+      ['Material', 'Question Bank', 'Info &amp; Admin'][shelf] + '</b>.';
     live.push({ shelf: shelf, cx: (Math.random() - .5) * 320, cz: 280,
                 cyaw: Math.random() * 6.283, rx: 54, rz: -30 + Math.random() * 10,
                 born: tms });
@@ -775,7 +905,9 @@
     if (e.key === 'Enter') { e.preventDefault(); fileIt(inp.value); }
   });
   Array.prototype.forEach.call(document.querySelectorAll('.try .chip'), function (c) {
-    c.addEventListener('click', function () { inp.value = c.textContent; fileIt(c.textContent); });
+    var name = c.textContent;
+    c.innerHTML = icon(name) + esc(name);
+    c.addEventListener('click', function () { inp.value = name; fileIt(name); });
   });
 
   /* ---- entrances --------------------------------------------------- */

@@ -1,5 +1,6 @@
 {% extends "shell.html" %}
 {% import "_icons.html" as icon %}
+{% import "_search.html" as search %}
 {% block title %}{{ heading }}{% endblock %}
 {% block body %}
 <nav class="crumbs">
@@ -10,6 +11,8 @@
 </nav>
 <h1>{{ heading }}</h1>
 {% if blurb %}<p class="sub">{{ blurb }}</p>{% endif %}
+{% if searching %}{{ search.box("/files/search", "Search all your files", query, live=true) }}{% endif %}
+<div id="results">
 
 {% if files %}
 <ul class="files">
@@ -27,4 +30,5 @@
 {% else %}
 <div class="empty"><p>{{ empty }}</p></div>
 {% endif %}
+</div>
 {% endblock %}

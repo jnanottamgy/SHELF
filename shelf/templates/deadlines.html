@@ -1,5 +1,6 @@
 {% extends "shell.html" %}
 {% block title %}Deadlines{% endblock %}
+{% import "_search.html" as search %}
 {% block body %}
 <nav class="crumbs"><a href="/files">All files</a><span class="sep">/</span><b>Deadlines</b></nav>
 <h1>What's still due.</h1>
@@ -7,12 +8,13 @@
   deadline you can no longer meet is not information.</p>
 
 {% if deadlines %}
-<ul class="files">
+{{ search.box("/files/deadlines", "Search deadlines by name or subject", id="dlfind") }}
+<ul class="files" id="dllist">
   {% for item in deadlines %}
-  <li><div class="due">
+  <li data-find="{{ (item.title ~ ' ' ~ (item.subject or ''))|lower }}"><div class="due">
     <span class="fname">
       <span class="t">{{ item.title }}</span>
-      <span class="d">{% if item.subject %}{{ item.subject }} · {% endif %}{{ item.due.strftime('%a %d %b, %-I:%M %p') }} IST</span>
+      <span class="d">{% if item.subject %}{{ item.subject }} · {% endif %}{{ item.due.strftime('%a %d %b') }}, {{ item.due.strftime('%I:%M %p').lstrip('0') }} IST</span>
     </span>
     <span class="when {{ 'soon' if item.days <= 2 else '' }}">
       {% if item.days == 0 %}today{% elif item.days == 1 %}tomorrow{% else %}in {{ item.days }} days{% endif %}
@@ -20,6 +22,23 @@
   </div></li>
   {% endfor %}
 </ul>
+<p class="nomatch" id="dlnone" hidden>No deadlines match that.</p>
+<script>
+  /* Filters the list already on the page: no request, nothing new to load. */
+  (function () {
+    var form = document.getElementById('dlfind'), input = form.querySelector('input'),
+        rows = document.querySelectorAll('#dllist li'), none = document.getElementById('dlnone');
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    input.addEventListener('input', function () {
+      var words = input.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+      rows.forEach(function (li) {
+        var hit = words.every(function (w) { return li.dataset.find.indexOf(w) !== -1; });
+        li.hidden = !hit; if (hit) shown++;
+      });
+      none.hidden = shown > 0;
+    });
+  })();
+</script>
 {% else %}
 <div class="empty"><p>Nothing due. Tell the assistant when something is and it
   will both remember it and nudge you.</p></div>

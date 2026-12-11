@@ -44,6 +44,8 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 #: How many recent files the front page shows before it stops being a summary.
 RECENT = 6
+#: Deadlines shown on the home page; the rest are one click away.
+DUE_ON_HOME = 3
 #: Results one search returns. Higher than the bot's ten: a page can show a list
 #: without the length itself being the problem.
 SEARCH_LIMIT = 60
@@ -134,10 +136,47 @@ def signout(request: Request, db: DbSession) -> Response:
 
 
 def _shell(request: Request, db: DbSession, student: User, **context: object) -> dict[str, object]:
-    """What every page needs: the counts in the header and the search box state."""
+    """What every page needs: the sidebar, its counts and the search box state."""
     now = datetime.now(tz=UTC)
-    files, due = LibraryRepository(db).counts(student.id, now)
-    return {"file_count": files, "due_count": due, "query": "", **context}
+    library = LibraryRepository(db)
+    files, due = library.counts(student.id, now)
+    terms = library.terms(student.id)
+    current = next((folder for folder in terms if folder.term.is_active), None)
+    return {
+        "file_count": files,
+        "due_count": due,
+        "query": "",
+        "path": request.url.path,
+        "nav_term": current,
+        "nav_subjects": library.subjects(student.id, current.term.id) if current else [],
+        "nav_earlier": [folder for folder in terms if folder is not current],
+        "whatsapp_url": settings.whatsapp_chat_url,
+        **context,
+    }
+
+
+def _due_rows(
+    library: LibraryRepository, user_id: int, now: datetime, limit: int
+) -> list[dict[str, object]]:
+    """Upcoming deadlines as the templates show them: subject name, IST time, days away."""
+    subjects = {
+        folder.subject.id: folder.subject.name
+        for term_folder in library.terms(user_id)
+        for folder in library.subjects(user_id, term_folder.term.id)
+    }
+    return [
+        {
+            "title": deadline.title,
+            "subject": subjects.get(deadline.subject_id or -1),
+            # Back into the student's own timezone before they read it.
+            "due": deadline.due_at.astimezone(IST),
+            # Calendar days in IST, not a truncated timedelta. Something due at
+            # 9am tomorrow is 23 hours away, which .days rounds to 0 -- and a page
+            # that says "today" next to tomorrow's date is worse than saying nothing.
+            "days": (deadline.due_at.astimezone(IST).date() - now.astimezone(IST).date()).days,
+        }
+        for deadline in library.upcoming_deadlines(user_id, now, limit=limit)
+    ]
 
 
 @router.get("", response_class=HTMLResponse)
@@ -150,7 +189,7 @@ def home(request: Request, db: DbSession, student: Student) -> HTMLResponse:
             request,
             db,
             student,
-            terms=library.terms(student.id),
+            soon=_due_rows(library, student.id, datetime.now(tz=UTC), limit=DUE_ON_HOME),
             unfiled=library.unfiled(student.id),
             recent=library.recent(student.id, RECENT),
         ),
@@ -166,9 +205,7 @@ def term(request: Request, term_id: int, db: DbSession, student: Student) -> Res
     return _page(
         request,
         "term.html",
-        **_shell(
-            request, db, student, term=found, subjects=library.subjects(student.id, term_id)
-        ),
+        **_shell(request, db, student, term=found, subjects=library.subjects(student.id, term_id)),
     )
 
 
@@ -201,6 +238,9 @@ def shelf(
     if found is None:
         return _missing(request, db, student)
     key = categories.normalise(shelf)
+    if shelf.lower() in categories.RENAMED:
+        # An old link (.../pyq) still opens the shelf, under the name it has now.
+        return RedirectResponse(url=f"/files/s/{subject_id}/{key}", status_code=301)
     return _page(
         request,
         "files.html",
@@ -287,12 +327,9 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
     read back. Here it is just a longer page, which is the point: the website
     is where "all my DBMS notes" stops being an awkward question.
     """
-    terms = [word for word in q.split() if len(word) > 2]
-    found = (
-        LibraryRepository(db).search(student.id, terms, limit=SEARCH_LIMIT)
-        if terms
-        else []
-    )
+    # One-letter words match nearly everything; two letters ("os", "cn") match whole words.
+    terms = [word for word in q.split() if len(word) >= 2]
+    found = LibraryRepository(db).search(student.id, terms, limit=SEARCH_LIMIT) if terms else []
     return _page(
         request,
         "files.html",
@@ -301,6 +338,7 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
             db,
             student,
             heading="Search",
+            searching=True,
             blurb=f"{len(found)} match{'' if len(found) == 1 else 'es'} for “{q}”" if q else "",
             files=found,
             query=q,
@@ -316,40 +354,8 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
 
 @router.get("/deadlines", response_class=HTMLResponse)
 def deadlines(request: Request, db: DbSession, student: Student) -> HTMLResponse:
-    now = datetime.now(tz=UTC)
-    library = LibraryRepository(db)
-    upcoming = library.upcoming_deadlines(student.id, now, limit=50)
-    subjects = {
-        folder.subject.id: folder.subject.name
-        for term_folder in library.terms(student.id)
-        for folder in library.subjects(student.id, term_folder.term.id)
-    }
-    return _page(
-        request,
-        "deadlines.html",
-        **_shell(
-            request,
-            db,
-            student,
-            deadlines=[
-                {
-                    "title": deadline.title,
-                    "subject": subjects.get(deadline.subject_id or -1),
-                    # Back into the student's own timezone before they read it.
-                    "due": deadline.due_at.astimezone(IST),
-                    # Calendar days in IST, not a truncated timedelta. Something
-                    # due at 9am tomorrow is 23 hours away, which .days rounds
-                    # to 0 -- and a page that says "today" next to tomorrow's
-                    # date is worse than one that says nothing.
-                    "days": (
-                        deadline.due_at.astimezone(IST).date()
-                        - now.astimezone(IST).date()
-                    ).days,
-                }
-                for deadline in upcoming
-            ],
-        ),
-    )
+    rows = _due_rows(LibraryRepository(db), student.id, datetime.now(tz=UTC), limit=50)
+    return _page(request, "deadlines.html", **_shell(request, db, student, deadlines=rows))
 
 
 # --- the leaves ----------------------------------------------------------------

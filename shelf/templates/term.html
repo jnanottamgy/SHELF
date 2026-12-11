@@ -1,5 +1,6 @@
 {% extends "shell.html" %}
 {% import "_icons.html" as icon %}
+{% import "_search.html" as search %}
 {% block title %}Semester {{ term.sequence_no }}{% endblock %}
 {% block body %}
 <nav class="crumbs">
@@ -7,6 +8,10 @@
 </nav>
 <h1>Semester {{ term.sequence_no }}</h1>
 <p class="sub">{{ subjects|length }} subject{{ '' if subjects|length == 1 else 's' }}{% if term.is_active %}, and this is the one you're in{% endif %}.</p>
+
+{{ search.box("/files/search", "Search all your files", live=true) }}
+<div class="live-results" aria-live="polite" hidden></div>
+<div data-browse>
 
 {% if subjects %}
 <div class="grid">
@@ -29,4 +34,5 @@
 {% else %}
 <div class="empty"><p>No subjects recorded for this term.</p></div>
 {% endif %}
+</div>
 {% endblock %}
