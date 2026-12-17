@@ -22,6 +22,7 @@ test's coverage with it.
 
 from shelf.models.base import Base
 from shelf.models.deadlines import Deadline
+from shelf.models.reminders import Reminder
 from shelf.models.resources import Resource
 from shelf.models.signup_codes import SignupCode
 from shelf.models.subjects import Subject
@@ -32,6 +33,7 @@ from shelf.models.web_sessions import WebSession
 __all__ = [
     "Base",
     "Deadline",
+    "Reminder",
     "Resource",
     "SignupCode",
     "Subject",

@@ -1,0 +1,27 @@
+{% extends "shell.html" %}
+{% block title %}Reminders{% endblock %}
+{% block body %}
+<nav class="crumbs"><a href="/files">My Shelf</a><span class="sep">/</span><b>Reminders</b></nav>
+<h1>What the assistant will remind you about.</h1>
+<p class="sub">Soonest first. To set, move or stop one, just tell the assistant —
+  “remind me about the DBMS quiz tomorrow 8am”, “stop the daily one”.</p>
+
+{% if reminders %}
+<ul class="files">
+  {% for item in reminders %}
+  <li><div class="due">
+    <span class="fname">
+      <span class="t">{{ item.body }}</span>
+      <span class="d">{{ item.due.strftime('%a %d %b') }}, {{ item.due.strftime('%I:%M %p').lstrip('0') }} IST{% if item.repeats %} · repeats {{ item.repeats }}{% endif %}</span>
+    </span>
+    <span class="when {{ 'soon' if item.days <= 1 else '' }}">
+      {% if item.days < 0 %}due now{% elif item.days == 0 %}today{% elif item.days == 1 %}tomorrow{% else %}in {{ item.days }} days{% endif %}
+    </span>
+  </div></li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty"><p>No reminders set. Save a deadline and the assistant offers one, or just ask:
+  “remind me to submit the lab record Friday 6pm”.</p></div>
+{% endif %}
+{% endblock %}

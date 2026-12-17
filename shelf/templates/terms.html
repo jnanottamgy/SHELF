@@ -1,0 +1,23 @@
+{% extends "shell.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}Old semesters{% endblock %}
+{% block body %}
+<nav class="crumbs"><a href="/files">My Shelf</a><span class="sep">/</span><b>Old semesters</b></nav>
+<h1>Every semester you've kept.</h1>
+<p class="sub">Nothing is thrown out when a semester ends. Chat searches only the current one; the rest live here.</p>
+
+{% set all = ([nav_term] if nav_term else []) + nav_earlier %}
+{% if all %}
+<div class="grid">
+  {% for folder in all %}
+  <a class="folder{{ '' if folder.term.is_active else ' quiet' }}" href="/files/t/{{ folder.term.id }}">
+    {{ icon.drawer() }}
+    <span class="name">Semester {{ folder.term.sequence_no }}</span>
+    <span class="meta">{{ folder.count }} file{{ '' if folder.count == 1 else 's' }}{% if folder.term.is_active %} · current{% endif %}</span>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty"><p>No semesters yet.</p></div>
+{% endif %}
+{% endblock %}

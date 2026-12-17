@@ -16,7 +16,7 @@ and no LLM key: a process that cannot reach them cannot leak them.
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
@@ -42,10 +42,10 @@ entry = APIRouter(tags=["files"])
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
-#: How many recent files the front page shows before it stops being a summary.
-RECENT = 6
-#: Deadlines shown on the home page; the rest are one click away.
-DUE_ON_HOME = 3
+#: Files in "Just landed" before it stops being a summary.
+LANDED = 5
+#: "Due this week" means due within this many calendar days, today included.
+WEEK = 7
 #: Results one search returns. Higher than the bot's ten: a page can show a list
 #: without the length itself being the problem.
 SEARCH_LIMIT = 60
@@ -179,19 +179,126 @@ def _due_rows(
     ]
 
 
+def _ago(then: datetime, now: datetime) -> str:
+    """'just now', '3h ago', 'yesterday', '4 Dec': how a person says when a file came in."""
+    seconds = (now - then).total_seconds()
+    if seconds < 3600:
+        return "just now" if seconds < 120 else f"{int(seconds // 60)}m ago"
+    if seconds < 86400:
+        return f"{int(seconds // 3600)}h ago"
+    days = (now.astimezone(IST).date() - then.astimezone(IST).date()).days
+    return "yesterday" if days == 1 else then.astimezone(IST).strftime("%d %b").lstrip("0")
+
+
 @router.get("", response_class=HTMLResponse)
 def home(request: Request, db: DbSession, student: Student) -> HTMLResponse:
+    """The cupboard: what needs you now on top, a door to every part below."""
+    now = datetime.now(tz=UTC)
     library = LibraryRepository(db)
+    shell = _shell(request, db, student)
+    names = {
+        folder.subject.id: folder.subject.name
+        for term_folder in library.terms(student.id)
+        for folder in library.subjects(student.id, term_folder.term.id)
+    }
+    upcoming = _due_rows(library, student.id, now, limit=20)
+    landed = [
+        {
+            "resource": resource,
+            "subject": names.get(resource.subject_id or -1),
+            "shelf": categories.LABELS[categories.normalise(resource.category)],
+            "shelf_key": categories.normalise(resource.category),
+            "ago": _ago(resource.created_at, now),
+        }
+        for resource in library.recent(student.id, LANDED)
+    ]
     return _page(
         request,
         "home.html",
+        **{
+            **shell,
+            "this_week": [
+                row for row in upcoming if isinstance(row["days"], int) and row["days"] < WEEK
+            ],
+            "next_due": upcoming[0] if upcoming else None,
+            "landed": landed,
+            "unfiled": library.unfiled(student.id),
+        },
+    )
+
+
+def _reminder_rows(
+    library: LibraryRepository, user_id: int, now: datetime
+) -> list[dict[str, object]]:
+    """Pending reminders as the templates show them: IST time, days away, how often."""
+    return [
+        {
+            "body": reminder.body,
+            "due": reminder.fire_at.astimezone(IST),
+            "days": (reminder.fire_at.astimezone(IST).date() - now.astimezone(IST).date()).days,
+            "repeats": reminder.recurrence,
+        }
+        for reminder in library.reminders(user_id)
+    ]
+
+
+@router.get("/reminders", response_class=HTMLResponse)
+def reminders(request: Request, db: DbSession, student: Student) -> HTMLResponse:
+    rows = _reminder_rows(LibraryRepository(db), student.id, datetime.now(tz=UTC))
+    return _page(request, "reminders.html", **_shell(request, db, student, reminders=rows))
+
+
+@router.get("/t/{term_id}/papers", response_class=HTMLResponse)
+def term_papers(request: Request, term_id: int, db: DbSession, student: Student) -> Response:
+    """Every question paper this semester, whichever subject it came in under."""
+    library = LibraryRepository(db)
+    found = library.term(student.id, term_id)
+    if found is None:
+        return _missing(request, db, student)
+    return _page(
+        request,
+        "files.html",
         **_shell(
             request,
             db,
             student,
-            soon=_due_rows(library, student.id, datetime.now(tz=UTC), limit=DUE_ON_HOME),
-            unfiled=library.unfiled(student.id),
-            recent=library.recent(student.id, RECENT),
+            heading="Question papers",
+            blurb=(
+                "Every Question Bank shelf this semester in one place. Each paper "
+                "still lives under its own subject."
+            ),
+            term=found,
+            shelf_key=categories.QB,
+            files=library.across(student.id, term_id, categories.QB),
+            empty=(
+                "No question papers yet. Forward a past paper or question bank "
+                "and say what it is."
+            ),
+        ),
+    )
+
+
+@router.get("/terms", response_class=HTMLResponse)
+def all_terms(request: Request, db: DbSession, student: Student) -> HTMLResponse:
+    """Every semester, newest first: the archive shelf."""
+    return _page(request, "terms.html", **_shell(request, db, student))
+
+
+@router.get("/account", response_class=HTMLResponse)
+def account(request: Request, db: DbSession, student: Student) -> HTMLResponse:
+    return _page(
+        request,
+        "account.html",
+        **_shell(
+            request,
+            db,
+            student,
+            # Only the last four digits: this page is the one most likely to be screenshotted.
+            phone_tail=student.ph_no[-4:],
+            paid_until=student.paid_until.astimezone(IST),
+            # In grace the paid date has passed; what matters is when the files close.
+            overdue=student.paid_until <= datetime.now(tz=UTC),
+            closes=(student.paid_until + timedelta(days=settings.grace_days)).astimezone(IST),
         ),
     )
 

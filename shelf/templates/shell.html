@@ -19,30 +19,31 @@
    mobile data, and a webfont for the interface itself would be paid for on
    every cold load by exactly the students this is for. #}
 <link rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;600&display=swap">
+      href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&display=swap">
 <style>
   :root{
-    /* The brand palette, shared with the public site. Dark only, as the site
-       is: a library that inverted in daylight while the pitch page stayed navy
-       would read as two products, which is the thing this change exists to
-       stop. */
+    /* A library at night: dark wood and lamplight under the navy bar. Dark, as
+       the public site is: a library that inverted in daylight while the pitch
+       page stayed navy would read as two products. */
     color-scheme: dark;
-    --paper:#0B1220;      /* brand DEEP -- the ground */
-    --card:#0E1626;       /* raised surface */
-    --raised:#121C2F;     /* hover, input wells */
-    --ink:#F8F9FA;        /* brand BONE */
-    --ink-2:#B9C6DC;
-    --muted:#8A99B4;      /* brand STEEL */
-    --line:rgba(207,228,255,.13);
-    --line-2:rgba(207,228,255,.07);
-    --accent:#CFE4FF;     /* brand SKY */
-    --accent-soft:rgba(207,228,255,.12); --accent-ink:#CFE4FF;
-    /* The three shelves, re-picked to sit on navy rather than on cream. */
-    --material:#CFE4FF; --material-soft:rgba(207,228,255,.12);
-    --qb:#E4B46A;       --qb-soft:rgba(228,180,106,.14);
-    --info:#7FD4B0;     --info-soft:rgba(127,212,176,.14);
-    --warn:#E4B46A; --warn-soft:rgba(228,180,106,.14);
-    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 22px -14px rgba(0,0,0,.75);
+    --paper:#110D0A;      /* the page */
+    --card:#1B1511;       /* raised surface */
+    --raised:#251D17;     /* hover, input wells */
+    --ink:#EFE6D8;
+    --ink-2:#CDBDA6;
+    --muted:#9C8B74;
+    --line:rgba(255,226,190,.12);
+    --line-2:rgba(255,226,190,.07);
+    --rim:rgba(255,226,190,.18);   /* the edge of anything you can press or type into */
+    --accent:#E2B566;     /* lamplight */
+    --accent-soft:rgba(226,181,102,.13); --accent-ink:#F0C67A;
+    /* The three shelves, lit. */
+    --material:#93B8E6; --material-soft:rgba(127,166,214,.15);
+    --qb:#E8B867;       --qb-soft:rgba(227,176,97,.15);
+    --info:#8CC9A0;     --info-soft:rgba(125,187,146,.15);
+    --warn:#F3A06B; --warn-soft:rgba(240,138,75,.09);
+    --walnut:#3A2A1D;
+    --shadow:inset 0 1px 0 rgba(255,236,210,.04), 0 12px 26px -18px #000;
     --radius:14px;
     --gutter:16px;
   }
@@ -54,7 +55,15 @@
     -webkit-font-smoothing:antialiased;
     padding-bottom:env(safe-area-inset-bottom,0px);
   }
+  /* the lamp's warmth at the top of every page */
+  body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+               background:radial-gradient(ellipse 80% 45% at 50% 0,rgba(130,85,40,.2),transparent 70%)}
   a{color:inherit}
+  a:focus-visible,button:focus-visible{outline:3px solid #FFE08A;outline-offset:2px}
+  ::selection{background:rgba(226,181,102,.35);color:#fff}
+  /* read by screen readers, not drawn */
+  .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+      clip:rect(0 0 0 0);white-space:nowrap;border:0}
   .wrap{max-width:900px;margin:0 auto;padding:0 var(--gutter)}
 
   /* ---- header ---------------------------------------------------------- */
@@ -88,7 +97,7 @@
   nav.crumbs span.sep{opacity:.5}
   nav.crumbs b{color:var(--ink-2);font-weight:600}
 
-  h1{font-family:"Sora","Helvetica Neue",Arial,sans-serif;font-weight:200;
+  h1{font-family:"Sora","Helvetica Neue",Arial,sans-serif;font-weight:300;
      font-size:clamp(29px,6.6vw,40px);line-height:1.06;letter-spacing:-.025em;
      margin:2px 0 6px;text-wrap:balance}
   .sub{color:var(--ink-2);margin:0 0 22px;font-size:15px;max-width:60ch}
@@ -100,22 +109,35 @@
      a short one to match a long one leaves a pane of empty card. */
   .grid{display:grid;gap:12px;align-items:start;
         grid-template-columns:repeat(auto-fill,minmax(232px,1fr))}
+  /* Folders are doors, like the home page's: a lit rim, a filled arrow, and a
+     glow in their own colour when the pointer is on them. */
   .folder{
-    display:flex;flex-direction:column;gap:2px;
-    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-    padding:16px 16px 14px;text-decoration:none;color:inherit;box-shadow:var(--shadow);
-    transition:transform .12s ease, border-color .12s ease;
+    --c:var(--accent);
+    position:relative;display:flex;flex-direction:column;gap:2px;
+    background:linear-gradient(180deg,var(--raised),var(--card) 65%);
+    border:1px solid var(--rim);border-radius:var(--radius);
+    padding:16px 52px 14px 16px;text-decoration:none;color:inherit;box-shadow:var(--shadow);
+    transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease;
   }
-  .folder:hover{transform:translateY(-2px);border-color:var(--accent)}
-  .folder .ico{width:26px;height:26px;margin-bottom:9px;color:var(--accent)}
-  .folder .name{font-weight:650;font-size:16.5px;letter-spacing:-.01em}
+  .folder::before,.folder::after{content:"";position:absolute;top:15px;right:14px;width:26px;height:26px;
+    border-radius:50%;transition:transform .15s ease, background-color .15s ease}
+  .folder::before{background:color-mix(in srgb,var(--c) 16%,transparent);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent)}
+  .folder::after{background:var(--c);
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12h12M13 7l5 5-5 5'/%3E%3C/svg%3E") center/15px no-repeat;
+            mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12h12M13 7l5 5-5 5'/%3E%3C/svg%3E") center/15px no-repeat}
+  .folder:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--c) 65%,#fff);
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent),0 0 28px -8px color-mix(in srgb,var(--c) 60%,transparent),0 16px 26px -18px #000}
+  .folder:hover::before{background:var(--c)}
+  .folder:hover::after{background:#1B1309}
+  .folder:hover::before,.folder:hover::after{transform:translateX(3px)}
+  .folder .ico{width:26px;height:26px;margin-bottom:9px;color:var(--c)}
+  .folder .name{font-weight:650;font-size:16.5px;letter-spacing:-.01em;color:#F6EDE0}
   .folder .meta{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
   .folder .blurb{font-size:13px;color:var(--ink-2);margin-top:5px;line-height:1.45}
-  .folder.tint-material .ico{color:var(--material)}
-  .folder.tint-qb .ico{color:var(--qb)}
-  .folder.tint-qb:hover{border-color:var(--qb)}
-  .folder.tint-info .ico{color:var(--info)}
-  .folder.tint-info:hover{border-color:var(--info)}
+  .folder.tint-material{--c:var(--material)}
+  .folder.tint-qb{--c:var(--qb)}
+  .folder.tint-info{--c:var(--info)}
   .folder.quiet .name{color:var(--ink-2)}
 
   /* ---- file list ------------------------------------------------------- */
@@ -125,9 +147,10 @@
   ul.files li + li{border-top:1px solid var(--line-2)}
   ul.files a{display:flex;align-items:center;gap:13px;padding:13px 15px;text-decoration:none}
   ul.files a:hover{background:var(--raised)}
+  ul.files a:hover .go{color:var(--accent);transform:translateX(2px)}
   .chip{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;
         font-size:10px;font-weight:700;letter-spacing:.04em;
-        background:var(--accent-soft);color:var(--accent-ink)}
+        background:var(--material-soft);color:var(--material)}
   .chip.qb{background:var(--qb-soft);color:var(--qb)}
   .chip.info{background:var(--info-soft);color:var(--info)}
   .fname{min-width:0;flex:1}
@@ -135,10 +158,10 @@
             overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .fname .d{display:block;font-size:12.5px;color:var(--muted);
             overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .go{flex:none;color:var(--muted);width:18px;height:18px}
+  .go{flex:none;color:var(--muted);width:18px;height:18px;transition:transform .15s ease, color .15s ease}
 
   /* ---- misc ------------------------------------------------------------ */
-  .empty{border:1px dashed var(--line);border-radius:var(--radius);padding:30px 22px;
+  .empty{border:1px dashed var(--rim);border-radius:var(--radius);padding:30px 22px;
          text-align:center;color:var(--ink-2);background:transparent}
   .empty p{margin:0 auto;max-width:44ch;font-size:14.5px}
   .note{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
@@ -147,6 +170,7 @@
   .due{display:flex;align-items:baseline;gap:10px;padding:14px 15px}
   .due .when{flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
   .due .soon{color:var(--warn);font-weight:600}
+  .due .fname .d{white-space:normal}  /* a due time is never cut off */
   .gate ~ footer, body:has(.gate) footer{justify-content:center}
   footer{margin:44px 0 34px;padding-top:18px;border-top:1px solid var(--line);
          display:flex;flex-wrap:wrap;gap:14px;align-items:center;
@@ -162,49 +186,32 @@
   .gate .sub{margin-left:auto;margin-right:auto}
   .gate .hint{color:var(--muted);font-size:14.5px}
   .cta{display:inline-block;margin-top:14px;padding:11px 17px;border-radius:10px;
-       background:var(--accent);color:#08101C;font-weight:600;text-decoration:none}
-  /* ---- the app: a fixed menu on the left, the page beside it ------------ */
-  body.app{--side:256px}
-  .side{position:fixed;inset:0 auto 0 0;width:var(--side);z-index:30;display:flex;flex-direction:column;
-        gap:18px;padding:20px 14px 16px;background:#0A101C;border-right:1px solid var(--line);
-        overflow-y:auto;overscroll-behavior:contain}
-  .side > .lockup{padding:2px 8px 4px}
-  .nav{display:flex;flex-direction:column;gap:1px;flex:1}
-  .nav a,.nav summary{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;
-        text-decoration:none;color:var(--ink-2);font-size:14.5px;cursor:pointer}
-  .nav a svg{width:18px;height:18px;flex:none;color:var(--muted)}
-  .nav a:hover,.nav summary:hover{background:var(--raised);color:var(--ink)}
-  .nav a[aria-current]{background:var(--accent-soft);color:var(--ink);font-weight:600}
-  .nav a[aria-current] svg{color:var(--accent)}
-  .nav .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .nav .n{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .nav .n.due{background:var(--warn-soft);color:var(--warn);font-weight:700;padding:1px 7px;border-radius:99px}
-  .nav .dot{width:9px;height:9px;border-radius:3px;flex:none;background:var(--c);margin:0 4px 0 5px}
-  .nav .label{margin:18px 10px 6px;font-size:11.5px;font-weight:700;letter-spacing:.09em;
-              text-transform:uppercase;color:var(--muted)}
-  .nav .label span{font-weight:500;letter-spacing:.04em;text-transform:none;color:var(--accent)}
-  .nav .quiet{color:var(--muted)}
-  .earlier{margin-top:12px}
-  .earlier summary{list-style:none;color:var(--muted);font-size:13.5px}
-  .earlier summary::-webkit-details-marker{display:none}
-  .earlier summary::before{content:"▸";font-size:10px;transition:transform .15s}
-  .earlier[open] summary::before{transform:rotate(90deg)}
-  .side .foot{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:12px}
-  .side .wa{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;text-decoration:none;
-            background:rgba(0,92,75,.35);color:#CFEFE6;font-size:13.5px;font-weight:500}
-  .side .wa svg{width:18px;height:18px;flex:none}
-  .side .wa:hover{background:rgba(0,92,75,.55)}
-  .side .foot .row{display:flex;gap:14px;padding:0 10px;font-size:12.5px;color:var(--muted)}
-  .side .foot .row a{color:var(--muted);text-decoration:none}
-  .side .foot .row a:hover{color:var(--ink)}
-  .side .foot form{margin:0 0 0 auto}
-  .side .foot button{background:none;border:0;padding:0;font:inherit;color:var(--muted);cursor:pointer}
-  .side .foot button:hover{color:var(--ink)}
+       background:var(--accent);color:#1B1309;font-weight:650;text-decoration:none;
+       box-shadow:0 0 0 3px rgba(226,181,102,.2),0 0 24px -6px rgba(226,181,102,.6)}
+  .cta:hover{background:#EEC57A}
+  /* ---- the app: a slim top bar; the cupboard on the home page is the menu -- */
+  .top{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top,0px);
+       background:linear-gradient(#13203A,#0B1220);border-bottom:1px solid #050A14;
+       box-shadow:0 6px 14px -10px rgba(0,0,0,.9)}
+  .top .wordmark{color:#F8F9FA}
+  .top .row{max-width:1040px;margin:0 auto;padding:10px var(--gutter);
+            display:flex;align-items:center;gap:10px}
+  .top .lockup .mark{width:22px}
+  .top .add{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:9px;
+            background:#1F6E5A;color:#F2FBF7;font-size:13.5px;font-weight:600;
+            text-decoration:none;white-space:nowrap}
+  .top .add:hover{background:#185948}
+  .top .add svg,.top .me svg{width:17px;height:17px;flex:none}
+  .top .me{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;
+           border:1px solid rgba(207,228,255,.22);color:#CFE4FF;text-decoration:none}
+  .top .me:hover,.top .me[aria-current]{color:#FFFFFF;border-color:#CFE4FF}
+  @media (max-width:520px){.top .add .long{display:none}}
   .pagefind{position:relative;margin:4px 0 22px;max-width:560px}
   .pagefind svg{position:absolute;left:13px;top:50%;width:17px;height:17px;transform:translateY(-50%);
                 color:var(--muted);pointer-events:none}
   .pagefind input{width:100%;padding:11px 14px 11px 39px;font-size:15.5px;color:var(--ink);
-                  background:var(--card);border:1px solid var(--line);border-radius:11px}
+                  background:var(--card);border:1px solid var(--rim);border-radius:11px;
+                  box-shadow:inset 0 2px 6px rgba(0,0,0,.35)}
   .pagefind input::placeholder{color:var(--muted)}
   .pagefind input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
   .nomatch{color:var(--muted);font-size:14.5px;margin:6px 2px}
@@ -215,92 +222,36 @@
   .pagefind.busy::after{opacity:.8;animation:sweep 0.9s linear infinite}
   @keyframes sweep{from{background-position:-40% 0}to{background-position:140% 0}}
   .live-results{margin-bottom:24px}
-  @media (prefers-reduced-motion:reduce){.pagefind.busy::after{animation:none}}
-  .main{margin-left:var(--side);padding:8px 40px 60px;max-width:calc(1060px + var(--side))}
-  .mbar,.scrim{display:none}
-  @media (max-width:880px){
-    .side{transform:translateX(-100%);transition:transform .22s ease;box-shadow:0 0 40px rgba(0,0,0,.6)}
-    body.nav-open .side{transform:none}
-    .scrim:not([hidden]){display:block;position:fixed;inset:0;z-index:25;background:rgba(3,6,12,.6)}
-    .mbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20;
-          padding:10px var(--gutter);padding-top:calc(10px + env(safe-area-inset-top,0px));
-          background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(10px);
-          border-bottom:1px solid var(--line)}
-    .mbar .menu{display:grid;place-items:center;width:38px;height:38px;border-radius:9px;border:1px solid var(--line);
-                background:var(--card);color:var(--ink);cursor:pointer}
-    .mbar .menu svg{width:20px;height:20px}
-    .main{margin-left:0;padding:4px var(--gutter) 48px}
+  @media (prefers-reduced-motion:reduce){
+    .pagefind.busy::after{animation:none}
+    .folder,.folder::before,.folder::after,.go,.cta,.top .add{transition:none}
+    .folder:hover,.folder:hover::before,.folder:hover::after{transform:none}
   }
-
+  .main{max-width:1040px;margin:0 auto;padding:6px var(--gutter) 40px}
+  .main > footer{margin-top:48px}
 </style>
 </head>
 <body class="{{ 'app' if signed_in is not defined or signed_in else 'out' }}">
 {% if signed_in is not defined or signed_in %}
-<header class="mbar">
-  <button class="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Open menu">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-  </button>
-  <a class="lockup" href="/files" aria-label="SHELF — home">{{ logomark(22) }}<span class="wordmark">SHELF</span></a>
-</header>
-<div class="scrim" hidden></div>
-
-<aside class="side" id="side" aria-label="Menu">
-  <a class="lockup" href="/files" aria-label="SHELF — home">{{ logomark(24) }}<span class="wordmark">SHELF</span></a>
-
-
-  <nav class="nav">
-    <a href="/files" {% if path == '/files' %}aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>
-      Home</a>
-    {% if nav_term %}
-    <a href="/files/t/{{ nav_term.term.id }}" {% if path.startswith(('/files/t/', '/files/s/', '/files/search')) %}aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>
-      Subjects<span class="n">{{ nav_subjects|length }}</span></a>
-    {% endif %}
-    <a href="/files/deadlines" {% if path.startswith('/files/deadlines') %}aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
-      Deadlines{% if due_count %}<span class="n due">{{ due_count }}</span>{% endif %}</a>
-
-    {% if nav_earlier %}
-    <details class="earlier">
-      <summary>Earlier terms</summary>
-      {% for folder in nav_earlier %}
-      <a href="/files/t/{{ folder.term.id }}"><span class="t">Semester {{ folder.term.sequence_no }}</span><span class="n">{{ folder.count }}</span></a>
-      {% endfor %}
-    </details>
-    {% endif %}
-  </nav>
-
-  <div class="foot">
+<header class="top">
+  <div class="row">
+    <a class="lockup" href="/files" aria-label="SHELF — home">{{ logomark(22) }}<span class="wordmark">SHELF</span></a>
+    <span class="spacer"></span>
     {% if whatsapp_url %}
-    <a class="wa" href="{{ whatsapp_url }}" target="_blank" rel="noopener">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/></svg>
-      Add or change files in WhatsApp</a>
+    <a class="add" href="{{ whatsapp_url }}" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <span>Add<span class="long"> via WhatsApp</span></span></a>
     {% endif %}
-    <div class="row">
-      <a href="/privacy">Privacy</a><a href="/terms">Terms</a>
-      <form method="post" action="/files/signout"><button type="submit">Sign out</button></form>
-    </div>
+    <a class="me" href="/files/account" aria-label="Account" {% if path == '/files/account' %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></a>
   </div>
-</aside>
+</header>
 
 <main class="main">
   {% block body %}{% endblock %}
+  <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
 </main>
 <script>
-  /* Phone menu: the sidebar slides over the page; the scrim or Escape closes it. */
-  (function () {
-    var btn = document.querySelector('.menu'), side = document.getElementById('side'),
-        scrim = document.querySelector('.scrim');
-    function set(open) {
-      document.body.classList.toggle('nav-open', open);
-      btn.setAttribute('aria-expanded', open); scrim.hidden = !open;
-    }
-    btn.addEventListener('click', function () { set(!document.body.classList.contains('nav-open')); });
-    scrim.addEventListener('click', function () { set(false); });
-    addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
-  })();
-
   /* Live search: results follow the typing. Enter still submits normally, so it works without JS. */
   (function () {
     var form = document.querySelector('form.pagefind[data-live]');

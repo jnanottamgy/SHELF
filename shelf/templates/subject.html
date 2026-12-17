@@ -3,7 +3,7 @@
 {% block title %}{{ subject.name }}{% endblock %}
 {% block body %}
 <nav class="crumbs">
-  <a href="/files">All files</a><span class="sep">/</span>
+  <a href="/files">My Shelf</a><span class="sep">/</span>
   {% if term %}<a href="/files/t/{{ term.id }}">Semester {{ term.sequence_no }}</a><span class="sep">/</span>{% endif %}
   <b>{{ subject.name }}</b>
 </nav>

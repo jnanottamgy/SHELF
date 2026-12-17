@@ -1,0 +1,38 @@
+{% extends "shell.html" %}
+{% block title %}Account{% endblock %}
+{% block body %}
+<nav class="crumbs"><a href="/files">My Shelf</a><span class="sep">/</span><b>Account</b></nav>
+<h1>Your account</h1>
+
+<ul class="files acct">
+  <li><div class="due"><span class="fname"><span class="t">Phone</span>
+    <span class="d">The number you chat with the assistant from</span></span>
+    <span class="when">•••• {{ phone_tail }}</span></div></li>
+  {% if overdue %}
+  <li><div class="due"><span class="fname"><span class="t">Payment overdue</span>
+    <span class="d">Your paid period ended {{ paid_until.strftime('%d %b') }}. Your files stay open until this date</span></span>
+    <span class="when soon">{{ closes.strftime('%d %b %Y') }}</span></div></li>
+  {% else %}
+  <li><div class="due"><span class="fname"><span class="t">Paid through</span>
+    <span class="d">Your files stay open to you until this date</span></span>
+    <span class="when">{{ paid_until.strftime('%d %b %Y') }}</span></div></li>
+  {% endif %}
+  {% if whatsapp_url %}
+  <li><a href="{{ whatsapp_url }}" target="_blank" rel="noopener"><span class="fname"><span class="t">Talk to the assistant</span>
+    <span class="d">Add, move or rename files in WhatsApp</span></span></a></li>
+  {% endif %}
+  <li><a href="/privacy"><span class="fname"><span class="t">Privacy</span><span class="d">What is kept, and how to have it erased</span></span></a></li>
+  <li><a href="/terms"><span class="fname"><span class="t">Terms</span></span></a></li>
+</ul>
+
+<form class="signout" method="post" action="/auth/signout"><button type="submit">Sign out of this browser</button></form>
+
+<style>
+  .acct{margin-top:18px;max-width:640px}
+  .acct .when{color:var(--ink-2);font-size:14px}
+  .signout{margin-top:22px}
+  .signout button{padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);
+                  color:var(--ink);font:inherit;font-size:14.5px;cursor:pointer}
+  .signout button:hover{border-color:var(--accent)}
+</style>
+{% endblock %}

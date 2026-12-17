@@ -21,11 +21,11 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from shelf import categories
-from shelf.models import Deadline, Resource, Subject, Term
+from shelf.models import Deadline, Reminder, Resource, Subject, Term
 
 # India observes no DST, so a fixed offset is exact rather than approximate,
 # and it avoids depending on a tzdata package being installed. Defined here
@@ -164,19 +164,19 @@ class LibraryRepository:
             query = query.where(on_it)
         return self._newest_first(query)
 
-    def term_admin(self, user_id: int, term_id: int) -> list[Resource]:
-        """The term's Info & Admin shelves, gathered into one drawer.
+    def across(self, user_id: int, term_id: int, shelf: str) -> list[Resource]:
+        """One shelf gathered from every subject in a term: a cross-section, not a move.
 
-        The sketch asks for an "ADMIN / SEM INFO" folder beside the subjects,
-        and the schema cannot express one: a resource hangs off a subject and a
-        subject hangs off a term, so nothing belongs to a term alone. Rather
-        than add ``resources.term_id`` for a folder, this is a **cross-section**
-        -- the same rows, gathered by what they are instead of by which subject
-        they came in under. A timetable filed under DBMS is still a timetable.
-
-        Nothing moves and nothing is duplicated: each file remains on its own
-        subject's shelf, and this is a second way to reach it.
+        A resource hangs off a subject and a subject off a term, so nothing
+        belongs to a term alone. Rather than add ``resources.term_id`` for a
+        folder, the same rows are gathered by what they are instead of by which
+        subject they came in under: a timetable filed under DBMS is still a
+        timetable, and a past paper is still a past paper. Nothing moves; each
+        file stays on its own subject's shelf and this is a second way to it.
         """
+        on_it: ColumnElement[bool] = Resource.category.in_(categories.stored_as(shelf))
+        if shelf == categories.DEFAULT:
+            on_it = on_it | Resource.category.is_(None)
         return self._newest_first(
             select(Resource)
             .join(Subject, Resource.subject_id == Subject.id)
@@ -184,9 +184,13 @@ class LibraryRepository:
                 Resource.user_id == user_id,
                 Subject.term_id == term_id,
                 Resource.status == "ready",
-                Resource.category == categories.INFO,
+                on_it,
             )
         )
+
+    def term_admin(self, user_id: int, term_id: int) -> list[Resource]:
+        """The term's Info & Admin shelves, gathered into one drawer."""
+        return self.across(user_id, term_id, categories.INFO)
 
     def unfiled(self, user_id: int) -> list[Resource]:
         """Everything with no subject: the sketch's MISCELLANEOUS drawer.
@@ -224,6 +228,25 @@ class LibraryRepository:
                 select(Deadline)
                 .where(Deadline.user_id == user_id, Deadline.due_at >= now)
                 .order_by(Deadline.due_at, Deadline.id)
+                .limit(limit)
+            )
+        )
+
+    def reminders(self, user_id: int, limit: int = 50) -> list[Reminder]:
+        """The student's own pending reminders, soonest first: the same rule chat lists by.
+
+        ``template IS NULL`` is what "their own" means. Account notices (payment
+        failed) share the table with a template set; they are ours, not theirs.
+        """
+        return list(
+            self._db.scalars(
+                select(Reminder)
+                .where(
+                    Reminder.user_id == user_id,
+                    Reminder.status == "pending",
+                    Reminder.template.is_(None),
+                )
+                .order_by(Reminder.fire_at, Reminder.id)
                 .limit(limit)
             )
         )

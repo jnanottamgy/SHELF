@@ -25,7 +25,7 @@ from shelf import categories, sessions
 from shelf.config import settings
 from shelf.google import FakeGoogle
 from shelf.library import LibraryRepository
-from shelf.models import Deadline, Resource, Subject, Term, User, WebSession
+from shelf.models import Deadline, Reminder, Resource, Subject, Term, User, WebSession
 from shelf.storage import MemoryStore
 from tests.conftest import issue_link, make_student, sign_in, sign_in_with_google
 
@@ -175,7 +175,7 @@ class TestStayingIn:
         db_session.commit()
         sign_in(web, db_session, student)
 
-        assert "Everything you" in web.get("/files").text
+        assert "Your shelf" in web.get("/files").text
 
     def test_a_third_browser_evicts_the_least_recently_used(
         self, db_session: Session, monkeypatch: pytest.MonkeyPatch
@@ -217,7 +217,8 @@ class TestTheTree:
 
         for page in (
             "/files", "/files/misc", "/files/deadlines", "/files/search?q=unit",
-            f"/files/t/{term_id}", f"/files/t/{term_id}/admin",
+            f"/files/t/{term_id}", f"/files/t/{term_id}/admin", f"/files/t/{term_id}/papers",
+            "/files/terms", "/files/account", "/files/reminders",
             f"/files/s/{subject_id}", f"/files/s/{subject_id}/material",
             f"/files/s/{subject_id}/qb", f"/files/s/{subject_id}/info",
             f"/files/r/{made.material.id}",
@@ -307,6 +308,65 @@ class TestTheTree:
         page = web.get(f"/files/t/{term_id}/admin").text
         assert "exam timetable" in page
         assert "unit 2" not in page
+
+    def test_question_papers_gather_from_every_subject(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session)
+        made = stock(db_session, student)
+        sign_in(web, db_session, student)
+
+        page = web.get(f"/files/t/{made.term.id}/papers").text
+        assert "2025 paper" in page
+        assert "unit 2" not in page
+        assert "exam timetable" not in page
+
+    def test_the_home_page_is_the_cupboard(self, web: TestClient, db_session: Session) -> None:
+        """Every compartment is a door, and the waiting strip shows only when something waits."""
+        student = make_student(db_session)
+        made = stock(db_session, student)
+        sign_in(web, db_session, student)
+
+        page = web.get("/files").text
+        for door in (
+            f"/files/t/{made.term.id}", "/files/deadlines", "/files/reminders",
+            "/files/terms", "/files/account",
+        ):
+            assert f'href="{door}"' in page, door
+        assert "waiting for a subject" in page
+
+    def test_the_account_page_shows_only_the_last_four_digits(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+
+        page = web.get("/files/account").text
+        assert student.ph_no[-4:] in page
+        assert student.ph_no not in page
+
+    def test_reminders_list_the_students_own_and_never_account_notices(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        """Chat's rule: a payment-failure notice carries a template and is not theirs."""
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+        soon = datetime.now(tz=UTC) + timedelta(days=2)
+        for body, template, status in (
+            ("DBMS quiz", None, "pending"),
+            ("your payment failed", "payment_failed", "pending"),
+            ("already sent", None, "fired"),
+        ):
+            db_session.add(
+                Reminder(user_id=student.id, fire_at=soon, body=body, status=status,
+                         template=template, created_at=NOW)
+            )
+        db_session.commit()
+
+        page = web.get("/files/reminders").text
+        assert "DBMS quiz" in page
+        assert "your payment failed" not in page
+        assert "already sent" not in page
 
     def test_unfiled_files_have_a_drawer(self, web: TestClient, db_session: Session) -> None:
         student = make_student(db_session)

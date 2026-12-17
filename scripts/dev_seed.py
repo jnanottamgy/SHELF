@@ -18,7 +18,7 @@ from scripts import samples
 from shelf import categories
 from shelf.config import settings
 from shelf.db import SessionLocal
-from shelf.models import Deadline, Resource, Subject, Term, User
+from shelf.models import Deadline, Reminder, Resource, Subject, Term, User
 from shelf.storage import DiskStore, StorageError
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -82,6 +82,7 @@ def main() -> int:
         if held:
             written = write_samples(db, user.id)
             moved = redate_deadlines(db, user.id, now)
+            moved += seed_reminders(db, user.id, now)
             db.commit()
             print(
                 f"student #{user.id} already has {held} files; "
@@ -128,6 +129,27 @@ def main() -> int:
 
     print(f"student #{user.id}: {len(FILES)} files ({written} written), {len(DEADLINES)} deadlines")
     return 0
+
+
+REMINDERS = [("Revise DBMS normalisation", 1, None), ("Lab record — get it signed", 3, "weekly")]
+
+
+def seed_reminders(db: Session, user_id: int, now: datetime) -> int:
+    """Pending demo reminders, written only when the student has none."""
+    pending = db.scalar(
+        select(func.count()).where(Reminder.user_id == user_id, Reminder.status == "pending")
+    )
+    if pending:
+        return 0
+    for body, days, repeats in REMINDERS:
+        db.add(
+            Reminder(
+                user_id=user_id, body=body, status="pending", recurrence=repeats,
+                fire_at=(now + timedelta(days=days)).replace(hour=3, minute=30),  # 9am IST
+                created_at=now,
+            )
+        )
+    return len(REMINDERS)
 
 
 def _due(now: datetime, days: int) -> datetime:

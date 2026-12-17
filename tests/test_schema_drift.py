@@ -23,7 +23,7 @@ from shelf.models import Base
 
 MIRRORED = (
     "users", "terms", "subjects", "resources", "deadlines", "web_sessions",
-    "signup_codes",
+    "signup_codes", "reminders",
 )
 
 
