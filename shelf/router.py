@@ -452,8 +452,8 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
             files=found,
             query=q,
             empty=(
-                "Nothing matched. Try fewer words. The search looks at what "
-                "you called it, not what the file was named."
+                "Nothing matched. Try fewer words. Every one has to be in the "
+                "file's name, or in what you called it."
                 if q
                 else "Type something to search everything you have saved."
             ),
