@@ -74,9 +74,10 @@
   @media (max-width:560px){
     .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .folder{min-height:148px;padding:16px 15px 15px}
-    .folder .name{font-size:18.5px;margin-top:20px}
-    .folder:has(.blurb){grid-column:span 2;min-height:0}
+    .folder .name{font-size:clamp(16px,4.7vw,18.5px);margin-top:20px}
+    .folder:has(.blurb){grid-column:1/-1;min-height:0}
   }
+  @media (max-width:339px){.grid{grid-template-columns:minmax(0,1fr)}}
 
   /* ---- file list ----------------------------------------------------------- */
   ul.files{list-style:none;margin:0;padding:0;background:var(--card)}

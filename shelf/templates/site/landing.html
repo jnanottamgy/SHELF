@@ -31,9 +31,12 @@
   .desk{margin-top:-68px}
   .pin{position:relative;min-height:100vh;min-height:100svh;overflow:hidden;overflow:clip;isolation:isolate}
   .scene{position:absolute;inset:0 0 auto;height:100vh;height:100svh;z-index:-1}
-  /* The picture is 16:9 with the shelf on its right, so it is pinned right and
-     always covers. */
-  .frame{position:absolute;right:-8vw;top:50%;width:max(108vw,177.78vh);width:max(108vw,177.78svh);aspect-ratio:16/9;transform:translateY(-50%)}
+  /* The picture is 16:9 with the shelf on its right. --f is its width: enough to
+     cover the screen, unless that would push the shelf under the words (an iPad
+     on its side) or under the menu (a short window). It then sits midway between
+     the words and the edge. Its own edges fade out, so where it stops, nothing shows. */
+  .frame{--f:min(max(108vw,177.78vh),99vw + 150px,210vh - 227px);position:absolute;right:calc(25vw + 64px - var(--f)*.3435 - max(0px,(100vw - 1800px)*.05));top:calc(50% + 22px);width:var(--f);aspect-ratio:16/9;transform:translateY(-50%)}
+  @supports (height:1svh){.frame{--f:min(max(108vw,177.78svh),99vw + 150px,210svh - 227px)}}
   .frame img{position:absolute;display:block;max-width:none}
   .frame .base{inset:0;width:100%;height:100%}
   .lit{transition:filter .5s ease}
@@ -41,12 +44,12 @@
   .scene::after{content:"";position:absolute;inset:0;pointer-events:none;
     background:linear-gradient(90deg,rgba(11,18,32,.92),rgba(11,18,32,.55) 34%,transparent 52%),linear-gradient(transparent 82%,var(--night))}
   .switch{position:absolute;left:78.6%;top:15.5%;width:11%;height:36%;border:0;padding:0;background:none;cursor:pointer;border-radius:50% 50% 20% 20%}
-  .fly{position:absolute;left:0;top:0;width:var(--w);display:none;will-change:transform,opacity}
-  .fly.page{width:calc(var(--w)*.34)}
+  .fly{position:absolute;left:0;top:0;z-index:2;width:var(--w);display:none;will-change:transform,opacity}
+  .fly.page{z-index:1;width:calc(var(--w)*.34)}
 
   .beats{position:relative;min-height:100vh;min-height:100svh;display:grid;align-items:center;max-width:1240px;margin:0 auto;padding:96px var(--gutter) 60px}
   .beat{max-width:min(600px,43vw)}
-  .beat h1,.beat h2{font-size:clamp(46px,5.6vw,88px)}
+  .beat h1,.beat h2{font-size:clamp(46px,min(5.6vw,10.6vh),88px)}
   .beat .lead{margin-top:26px;color:#DCE4F0;max-width:430px}
   .start{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
   .beat .error{margin:26px 0 0}
@@ -62,27 +65,37 @@
     .js .prop{opacity:0}
     .js .fly{display:block;opacity:0}
   }
-  @media (max-width:1080px){
+  /* Phones and upright tablets: words on top, and the picture gets exactly the
+     room they leave. It may tuck its own dark edge under them, never the shelf. */
+  @media (max-width:1080px) and (min-height:501px){
     .pin{display:flex;flex-direction:column;min-height:0}
-    .beats{order:0;display:block;min-height:0;padding:104px var(--gutter) 0}
+    .beats{display:block;width:100%;min-height:0;padding:88px var(--gutter) 0}
     .beat{max-width:none}
-    .beat h1,.beat h2{font-size:clamp(42px,12.4vw,76px)}
-    .beat .lead{margin-top:18px;max-width:34em}
-    .start{margin-top:24px;gap:10px}
+    .beat h1,.beat h2{font-size:clamp(40px,12.4vw,76px)}
+    .beat .lead{margin-top:16px;max-width:34em}
+    .start{margin-top:22px;gap:10px}
     .start .btn{padding:14px 18px;font-size:16px}
-    .scene{position:relative;inset:auto;order:1;height:min(100vw,56vh);height:min(100vw,56svh);margin-top:auto;overflow:visible}
-    /* centre the shelf, not the picture */
-    .frame{right:auto;left:50%;top:auto;bottom:0;width:calc(min(100vw,56vh)*1.7778);width:calc(min(100vw,56svh)*1.7778);transform:translateX(-71%);
-           -webkit-mask:linear-gradient(transparent,#000 14%),linear-gradient(90deg,transparent,#000 9%,#000 90%,transparent);-webkit-mask-composite:source-in;
-           mask:linear-gradient(transparent,#000 14%),linear-gradient(90deg,transparent,#000 9%,#000 90%,transparent);mask-composite:intersect}
+    .scene{position:relative;inset:auto;order:1;height:min(100vw,56vh);height:min(100vw,56svh)}
+    .frame{right:auto;left:50%;top:auto;bottom:-4%;width:auto;height:min(112%,108vw);transform:translateX(-66%)}
     .scene::after{background:linear-gradient(transparent 80%,var(--night))}
-    /* A failed sign-in needs the room more than the pitch does. */
-    .beat:has(.error) .lead,.beat:has(.error) .btn-q{display:none}
     @media (prefers-reduced-motion:no-preference){
       .js .desk{height:380vh}
       .js .beats{height:auto;display:grid;align-items:start}
+      .js .scene{flex:1 1 0;height:auto;min-height:0}
     }
   }
+  /* Most of our phones show about 660px. The picture is worth more than the second button. */
+  @media (max-width:380px),(max-width:1080px) and (max-height:760px){.start .btn-q{display:none}}
+  @media (max-width:1080px) and (max-height:760px){.beat .tag{display:none}}
+  /* A phone on its side: the laptop layout, with the words made to fit. */
+  @media (max-width:1080px) and (max-height:500px){
+    .beats{padding:60px var(--gutter) 10px}
+    .beat h1,.beat h2{font-size:clamp(28px,9.2vh,46px)}
+    .beat .lead{margin-top:12px;font-size:16px}
+    .start{margin-top:16px}
+  }
+  /* A failed sign-in needs the room more than the pitch does. */
+  @media (max-width:1080px){.beat:has(.error) .lead,.beat:has(.error) .btn-q{display:none}}
 
   /* ---- just shelf it --------------------------------------------------- */
   .say .wrap{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:center}
@@ -205,12 +218,12 @@
       </div>
       {# x,y on a wide screen; x,y on a phone; which prop it turns into #}
       {% for name, wide, small, prop in (
-           ('b6', '46,13', '4,1', 'books'), ('b9', '71,9', '44,7', 'notes'), ('b3', '56,25', '30,22', 'paper'),
-           ('b2', '47,38', '2,40', 'notes'), ('b5', '77,26', '62,26', 'books'), ('b8', '68,42', '40,52', 'calc'),
+           ('b6', '46,13', '4,1', 'books'), ('b9', '71,9', '44,7', 'notes'), ('b3', '56,25', '12,24', 'paper'),
+           ('b2', '47,38', '2,40', 'notes'), ('b5', '77,26', '55,25', 'books'), ('b8', '68,42', '40,52', 'calc'),
            ('b4', '47,61', '3,64', 'calc'), ('b7', '76,60', '50,74', 'paper'), ('b1', '57,73', '16,84', 'books'),
-           ('sheet0', '65,10', '36,0', 'notes'), ('sheet1', '91,8', '84,12', 'paper'), ('sheet2', '42,14', '78,44', 'books'),
-           ('sheet3', '92,46', '86,66', 'notes'), ('sheet4', '61,54', '6,20', 'paper')) %}
-      <img class="fly{{ ' page' if 'sheet' in name else '' }}" alt="" data-wide="{{ wide }}" data-small="{{ small }}" data-to="{{ prop }}"
+           ('sheet0', '65,10', '42,2', 'notes'), ('sheet1', '91,8', '86,6', 'paper'), ('sheet2', '42,14', '78,44', 'books'),
+           ('sheet3', '92,46', '86,66', 'notes'), ('sheet4', '61,54', '46,38', 'paper')) %}
+      <img class="fly{{ ' page' if 'sheet' in name else '' }}" alt="" data-wide="{{ wide }}" data-small="{{ small }}" data-to="{{ prop }}"{% if name in ('b9', 'b2', 'b1', 'sheet3', 'sheet4') %} data-extra{% endif %}
            src="{{ asset('brand/desk/' ~ name ~ '.webp') }}">
       {% endfor %}
     </div>
@@ -218,7 +231,7 @@
     <div class="beats">
       <div class="beat">
         <h1>Your whole semester, in one chat.</h1>
-        <p class="lead">Forward it once. Ask for it whenever. SHELF is a WhatsApp contact that files your
+        <p class="lead"><span class="tag">Forward it once. Ask for it whenever.</span> SHELF is a WhatsApp contact that files your
           notes, papers and deadlines, and sends them back when you ask.</p>
         {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
         <div class="start">{{ start() }}<a class="btn btn-q" href="#how">See how it works</a></div>

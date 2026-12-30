@@ -28,9 +28,9 @@
 
   function measure() {
     var s = scene.getBoundingClientRect(), f = frame.getBoundingClientRect();
-    W = s.width; H = s.height; small = innerWidth <= 1080;
+    W = s.width; H = s.height; small = matchMedia('(max-width:1080px) and (min-height:501px)').matches;   /* the stylesheet's own line */
     /* Bubble size follows the shelf, so the two always look like one picture. */
-    scene.style.setProperty('--w', Math.round(small ? Math.max(150, f.width * .235) : f.width * .152) + 'px');
+    scene.style.setProperty('--w', Math.round(small ? Math.max(150, f.width * .235) : Math.max(118, f.width * .152)) + 'px');
     props.forEach(function (p) {
       var q = p.el.style; at[p.name] = [
         f.left - s.left + (parseFloat(q.left) + parseFloat(q.width) / 2) / 100 * f.width,
@@ -38,7 +38,8 @@
     });
     flies.forEach(function (b) {
       var c = b.el.dataset[small ? 'small' : 'wide'].split(',').map(Number);
-      b.x = c[0] / 100 * W; b.y = c[1] / 100 * H; b.w = b.el.offsetWidth; b.h = b.el.offsetHeight;
+      b.skip = small && H < 330 && 'extra' in b.el.dataset;   /* fourteen is a crowd on a small phone */
+      b.x = c[0] / 100 * W; b.y = Math.max(small ? 0 : 78, c[1] / 100 * H);   /* below the menu */ b.w = b.el.offsetWidth; b.h = b.el.offsetHeight;
       /* in from whichever side is nearest, never through the words */
       b.fx = b.x + (c[0] > 55 ? .7 : small ? -.7 : .35) * W; b.fy = b.y - .7 * H;
     });
@@ -69,7 +70,7 @@
 
     flies.forEach(function (b) {
       var come = out(span(p, .08 + b.i * .011, .23 + b.i * .011)), go = span(p, .53 + b.i * .017, .66 + b.i * .017);
-      if (come <= 0 || go >= 1) { b.el.style.opacity = 0; return; }
+      if (b.skip || come <= 0 || go >= 1) { b.el.style.opacity = 0; return; }
       var drift = come * (1 - go), g = go * go * (3 - 2 * go), T = at[b.to],
           x = b.fx + (b.x - b.fx) * come + Math.sin(now / 1500 + b.s) * 7 * drift,
           y = b.fy + (b.y - b.fy) * come + Math.cos(now / 1250 + b.s) * 9 * drift,

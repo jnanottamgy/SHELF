@@ -27,7 +27,7 @@
   .arms{position:relative;display:grid;gap:clamp(18px,2.6vw,30px)}
   .arms::before{content:"";position:absolute;left:0;top:0;bottom:0;width:clamp(76px,10vw,128px);background:#fff}
   .arm{--c:var(--material);position:relative;display:grid;grid-template-columns:clamp(76px,10vw,128px) minmax(0,1fr) auto auto;align-items:center;gap:clamp(12px,2vw,26px);
-       min-height:clamp(104px,12vw,148px);padding-right:clamp(16px,2.4vw,32px);background:var(--c);color:var(--night);text-decoration:none;--shelf-plate:#fff;
+       min-height:clamp(104px,12vw,148px);padding:14px clamp(16px,2.4vw,32px) 14px 0;background:var(--c);color:var(--night);text-decoration:none;--shelf-plate:#fff;
        transition:filter .18s}
   .arm.tint-qb{--c:var(--qb)} .arm.tint-info{--c:var(--info)}
   .arm .ico{width:clamp(36px,4.6vw,56px);height:auto;aspect-ratio:1;justify-self:center}
