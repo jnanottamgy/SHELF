@@ -26,6 +26,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from shelf import categories, sessions
+from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
 from shelf.library import IST, LibraryRepository
@@ -41,6 +42,7 @@ router = APIRouter(prefix="/files", tags=["files"])
 entry = APIRouter(tags=["files"])
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.globals["asset"] = asset
 
 #: Files in "Just landed" before it stops being a summary.
 LANDED = 5
@@ -105,7 +107,7 @@ def enter(request: Request, token: str, db: DbSession) -> Response:
                 "Login links last a few minutes and work once, which is what "
                 "keeps an old message in your chat from being a spare key."
             ),
-            hint="Ask the assistant for a new one — just say “my files”.",
+            hint="Ask the assistant for a new one. Just say “my files”.",
             whatsapp_url=settings.whatsapp_chat_url,
         )
 
@@ -363,7 +365,7 @@ def shelf(
             files=library.on_shelf(student.id, subject_id, key),
             empty=(
                 "Nothing on this shelf yet. Forward a file to the assistant "
-                "and say what it is — it lands here."
+                "and say what it is. It lands here."
             ),
         ),
     )
@@ -398,7 +400,7 @@ def term_admin(request: Request, term_id: int, db: DbSession, student: Student) 
             files=library.term_admin(student.id, term_id),
             empty=(
                 "Nothing yet. Syllabus, timetables and circulars land here once "
-                "you send them — say what they are and they file themselves."
+                "you send them. Say what they are and they file themselves."
             ),
         ),
     )
@@ -450,7 +452,7 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
             files=found,
             query=q,
             empty=(
-                "Nothing matched. Try fewer words — the assistant searches what "
+                "Nothing matched. Try fewer words. The search looks at what "
                 "you called it, not what the file was named."
                 if q
                 else "Type something to search everything you have saved."
@@ -497,7 +499,7 @@ def open_file(
             "gate.html",
             headline="That file wouldn't open",
             message="It is still listed, but the copy behind it could not be read.",
-            hint="Ask the assistant for it — it may still be able to send it.",
+            hint="Ask the assistant for it. It may still be able to send it.",
             whatsapp_url=settings.whatsapp_chat_url,
         )
 
@@ -549,6 +551,8 @@ def label(resource: Resource) -> str:
 
 
 templates.env.filters["label"] = label
+# Search results mix shelves, so each row is coloured by its own.
+templates.env.filters["shelf_of"] = categories.normalise
 
 
 def not_signed_in(request: Request, _: Exception) -> Response:

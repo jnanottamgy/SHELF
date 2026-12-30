@@ -1,4 +1,5 @@
 {% extends "shell.html" %}
+{% import "_icons.html" as icon %}
 {% block title %}Account{% endblock %}
 {% block body %}
 <nav class="crumbs"><a href="/files">My Shelf</a><span class="sep">/</span><b>Account</b></nav>
@@ -19,20 +20,17 @@
   {% endif %}
   {% if whatsapp_url %}
   <li><a href="{{ whatsapp_url }}" target="_blank" rel="noopener"><span class="fname"><span class="t">Talk to the assistant</span>
-    <span class="d">Add, move or rename files in WhatsApp</span></span></a></li>
+    <span class="d">Add, move or rename files in WhatsApp</span></span>{{ icon.i("arrow", "go") }}</a></li>
   {% endif %}
-  <li><a href="/privacy"><span class="fname"><span class="t">Privacy</span><span class="d">What is kept, and how to have it erased</span></span></a></li>
-  <li><a href="/terms"><span class="fname"><span class="t">Terms</span></span></a></li>
+  <li><a href="/privacy"><span class="fname"><span class="t">Privacy</span><span class="d">What is kept, and how to have it erased</span></span>{{ icon.i("arrow", "go") }}</a></li>
+  <li><a href="/terms"><span class="fname"><span class="t">Terms</span></span>{{ icon.i("arrow", "go") }}</a></li>
 </ul>
 
-<form class="signout" method="post" action="/auth/signout"><button type="submit">Sign out of this browser</button></form>
+<form class="signout" method="post" action="/auth/signout"><button class="btn btn-q" type="submit">Sign out of this browser</button></form>
 
 <style>
-  .acct{margin-top:18px;max-width:640px}
-  .acct .when{color:var(--ink-2);font-size:14px}
-  .signout{margin-top:22px}
-  .signout button{padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);
-                  color:var(--ink);font:inherit;font-size:14.5px;cursor:pointer}
-  .signout button:hover{border-color:var(--accent)}
+  .acct{max-width:760px}
+  .acct .when{font-size:16px}
+  .signout{margin-top:26px}
 </style>
 {% endblock %}

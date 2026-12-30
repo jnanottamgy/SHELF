@@ -18,14 +18,14 @@ against one database is how a half-applied schema happens.
 """
 
 import logging
-from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
 from shelf import legal, preflight
+from shelf.assets import STATIC, BrandStatic
 from shelf.auth import router as auth_router
 from shelf.config import settings
 from shelf.db import DbSession
@@ -64,14 +64,16 @@ app.add_middleware(
     https_only=settings.app_env == "prod",
 )
 
-# Marketing images for the landing page: real crops of this product's own
-# interface. Mounted rather than inlined because a data URI of a screenshot is
-# paid for on every page load and cannot be cached separately from the HTML.
-app.mount(
-    "/static",
-    StaticFiles(directory=str(Path(__file__).parent / "static")),
-    name="static",
-)
+# The brand's fonts, icons and pictures. Mounted rather than inlined: a data URI
+# is paid for on every page load, and these are cached for a year instead.
+app.mount("/static", BrandStatic(directory=str(STATIC)), name="static")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    """Browsers ask for this one by name, whatever the page says."""
+    return FileResponse(STATIC / "brand" / "favicon.ico", media_type="image/x-icon")
+
 
 app.include_router(auth_router)
 app.include_router(site_router)

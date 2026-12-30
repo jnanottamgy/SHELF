@@ -17,7 +17,7 @@ on a page.
 uv sync
 cp .env.example .env          # point DATABASE_URL at the assistant's database
 uv run uvicorn shelf.main:app --reload
-uv run pytest                 # 138 tests
+uv run pytest                 # 191 tests
 ```
 
 ---
@@ -317,6 +317,34 @@ laptop a secure cookie is never set and nothing works.
 
 ---
 
+## How it looks
+
+The pages wear SHELF's brand kit. There are two looks and no third: **night with
+one lamp on**, or **one flat colour with night text on it**. White text never
+goes on blue, lamp, mint or coral.
+
+| | |
+|---|---|
+| `templates/brand/_head.html` | The colours, the fonts and the shared buttons. Every page includes it, signed in or not, so the two halves cannot drift apart. |
+| `data-ground="lamp"` | Put it on a section (`night`, `bone`, `sky`, `lamp`, `mint`, `coral`, `deep`) and the text, links, buttons and logo inside it take colours that can be read there. |
+| `icon.i("deadline")` | One icon out of `static/brand/icons.svg`. `icon.file(resource, shelf)` draws the file-type one. |
+| `asset("brand/x.svg")` | The address of a file in `shelf/static`, with a hash of its contents in it. A browser keeps the file for a year and still gets the new one the day it changes. |
+
+The shelf colours mean something, everywhere: blue is Material, lamp yellow is
+Question Bank, mint is Info & Admin. Coral is only for what is due soon or has
+gone wrong.
+
+**No page loads anything from another company.** The fonts are served from here
+(five files, about 60 KB, licences beside them), because asking Google for a
+font tells Google who is reading the privacy policy. `tests/test_brand.py` holds
+that, and opens every picture, font and icon the pages ask for.
+
+The desk on the front page is one 3D picture cut into pieces and moved by the
+scroll. No 3D library, and with script off or motion turned down it is simply a
+picture with the words beside it.
+
+---
+
 ## The policy pages
 
 `/terms`, `/privacy`, `/refunds`, `/cancel` and `/contact` are published here,
@@ -360,6 +388,10 @@ behaviour: `GRACE_DAYS`, `WEB_LINK_MINUTES`, and the R2 bucket.
 
 ## Known gaps
 
+- **Cancelling has no working route.** The Cancel and Refunds pages say to send
+  "cancel my subscription" in the chat. The assistant stopped doing that on
+  2026-10-24 and points at an account page here instead, which has no cancel
+  button yet. Build the button, then change both pages, before anybody can pay.
 - **No "show more" on a long shelf.** Every file renders. Fine at a term's
   worth, not at a degree's.
 - **Search is the assistant's matcher**, so it has the assistant's limits:

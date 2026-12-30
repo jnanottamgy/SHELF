@@ -1,5 +1,5 @@
 {% extends "shell.html" %}
-{% from "site/base.html" import logomark %}
+{% import "brand/_logo.html" as logo %}
 {% set signed_in = false %}
 {% block title %}{{ headline }}{% endblock %}
 {% block body %}
@@ -7,11 +7,25 @@
    this is the page a student lands on when something went wrong, and it has
    to look like the product they paid for. #}
 <div class="gate">
-  <span class="lockup gate-lockup">{{ logomark(26) }}<span class="wordmark">SHELF</span></span>
-  <h1>{{ headline }}</h1>
-  <p class="sub">{{ message }}</p>
-  {% if hint %}<p class="sub hint">{{ hint }}</p>{% endif %}
-  {% if back %}<a class="cta" href="/files">Back to your files</a>
-  {% elif whatsapp_url %}<a class="cta" href="{{ whatsapp_url }}">Open WhatsApp</a>{% endif %}
+  <div>
+    {{ logo.lockup("/", "SHELF home", 34) }}
+    <h1>{{ headline }}</h1>
+    <p>{{ message }}</p>
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    {% if back %}<a class="btn" href="/files">Back to your files</a>
+    {% elif whatsapp_url %}<a class="btn" href="{{ whatsapp_url }}">Open WhatsApp</a>{% endif %}
+    <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+  </div>
+  <img src="{{ asset('brand/scenes/' ~ ('found' if back else 'filed') ~ '-dark.svg') }}" alt="" width="232" height="180">
 </div>
+<style>
+  .gate{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(28px,5vw,80px);align-items:center;min-height:100vh;min-height:100svh;padding-block:40px}
+  .gate h1{margin:44px 0 20px;font-size:clamp(40px,5.4vw,72px)}
+  .gate p{color:var(--ink-2);font-size:18px;margin:0 0 14px;max-width:34em}
+  .gate .hint{color:#fff;font-weight:600}
+  .gate .btn{margin-top:16px}
+  .gate img{width:100%;height:auto;max-width:540px;justify-self:center}
+  .gate footer{margin:52px 0 0}
+  @media (max-width:820px){.gate{grid-template-columns:minmax(0,1fr);align-content:center;min-height:0;padding-block:28px 40px}.gate img{max-width:320px;order:-1;margin-bottom:-20px}.gate h1{margin-top:26px}}
+</style>
 {% endblock %}

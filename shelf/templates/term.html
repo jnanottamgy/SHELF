@@ -17,28 +17,25 @@
 <div class="grid">
   {% for folder in subjects %}
   <a class="folder" href="/files/s/{{ folder.subject.id }}">
-    {{ icon.folder() }}
+    {{ icon.i("textbook") }}{{ icon.i("arrow", "go") }}
     <span class="name">{{ folder.subject.name }}</span>
     <span class="meta">{{ folder.count }} file{{ '' if folder.count == 1 else 's' }}</span>
   </a>
   {% endfor %}
-  {# The sketch's per-term drawer. A cross-section of the Info & Admin
-     shelves, not a folder anything was moved into. #}
+  {# Cross-sections of every subject's shelves, not folders anything was moved into. #}
   <a class="folder tint-qb" href="/files/t/{{ term.id }}/papers">
-    {{ icon.papers() }}
+    {{ icon.i("question-bank") }}{{ icon.i("arrow", "go") }}
     <span class="name">Question papers</span>
-    <span class="meta">across all subjects</span>
     <span class="blurb">Past papers and question banks from every subject this semester.</span>
   </a>
   <a class="folder tint-info" href="/files/t/{{ term.id }}/admin">
-    {{ icon.notice() }}
+    {{ icon.i("timetable") }}{{ icon.i("arrow", "go") }}
     <span class="name">Admin &amp; Sem Info</span>
-    <span class="meta">across all subjects</span>
-    <span class="blurb">Syllabus, timetables, circulars — gathered from every subject this semester.</span>
+    <span class="blurb">Syllabus, timetables and circulars from every subject this semester.</span>
   </a>
 </div>
 {% else %}
-<div class="empty"><p>No subjects recorded for this term.</p></div>
+<div class="empty"><img src="{{ asset('brand/scenes/new-term-dark.svg') }}" alt="" width="232" height="180"><p>No subjects recorded for this term.</p></div>
 {% endif %}
 </div>
 {% endblock %}

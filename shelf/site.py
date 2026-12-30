@@ -35,6 +35,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.templating import Jinja2Templates
 
 from shelf import legal, signup, throttle, visitor
+from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
 
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["site"])
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.globals["asset"] = asset
 
 #: Placeholder until the price is read from the assistant's settings. Rupees,
 #: because the page shows rupees; paise is the unit Razorpay bills in and the
@@ -63,6 +65,9 @@ def _page(request: Request, name: str, **context: object) -> HTMLResponse:
             "visitor": visitor.google(request),
             "d": legal.details(),
             "blanks": legal.missing(),
+            # A link preview needs a whole URL, and a forwarded Host header must
+            # not get to choose it.
+            "site_url": (settings.site_url or str(request.base_url)).rstrip("/"),
             "whatsapp_url": f"https://wa.me/{settings.whatsapp_display_number}"
             if settings.whatsapp_display_number
             else "",

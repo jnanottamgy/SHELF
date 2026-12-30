@@ -1,934 +1,420 @@
-{# The landing page. Standalone on purpose: it does not extend site/base.html,
-   because the direction gives it a fixed half-screen stage and no top logo --
-   the giant wordmark *is* the logo. Every other site page keeps base.html.
+{# The front page: the brand kit's posters, hung in a row. Night, one flat colour,
+   night, one flat colour. Each section says one thing.
 
-   Direction: "split stage" (tasteskill, seed 262542071). Half the screen never
-   moves and holds the object; the other half scrolls and carries the argument.
+   The top is a single scene. The desk is one 3D render cut into an empty shelf
+   and six props, so they can land on it separately and still sit exactly where
+   the render put them; the chat bubbles are renders too. Scrolling empties the
+   shelf, fills the air with the class group, and files it all back. Everything
+   in that scene together is about 200 KB.
 
-   The idea: the logomark is already two extruded isometric slabs -- a shelf. So
-   the fixed half is that mark, built for real in 3D, and it performs the
-   product: the class group's forwarded chaos falls in, gets caught, and files
-   itself onto Material, Question Bank and Info. The last quarter folds the shelves into
-   the exact mark on the browser tab.
+   It all reads with JavaScript off: the desk is then the finished picture, and
+   the three headlines follow one another down the page. #}
+{% extends "site/base.html" %}
+{% import "_icons.html" as icon %}
+{% import "brand/_logo.html" as logo %}
+{% block title %}SHELF: your whole semester, in one chat{% endblock %}
 
-   Why no Three.js: the mark is *isometric*, not perspective, so the projection
-   is two lines of arithmetic. A WebGL library would be ~600KB on a cold load,
-   paid for by a student on mobile data, to do less faithfully what a 2D canvas
-   does exactly. The renderer is below in full and depends on nothing.
+{% macro start(label=none, cls="btn") %}<a class="{{ cls }}" href="{{ '/buy' if visitor else '/auth/google' }}">{{ label or ('Buy now, ₹' ~ rupees ~ ' a month' if visitor else 'Start, ₹' ~ rupees ~ ' a month') }}</a>{% endmacro %}
+{% macro doc(name, meta, kind="pdf") %}<span class="doc">{{ icon.i("file-" ~ kind, "f") }}<span>{{ name }}<small>{{ meta }}</small></span></span>{% endmacro %}
 
-   Everything reads and works with JavaScript off; the canvas is the only part
-   that needs it, and its absence leaves the page whole. #}
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B1220">
-<title>SHELF — forward it once, ask for it whenever</title>
-<meta name="description" content="One WhatsApp contact that files the notes, slides and deadlines you forward, and gives them back when you ask in plain words. ₹{{ rupees }} a month.">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="SHELF">
-<meta property="og:title" content="SHELF — forward it once, ask for it whenever">
-<meta property="og:description" content="One WhatsApp contact that files what you forward, and gives it back when you ask. ₹{{ rupees }} a month.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 30 118 102'%3E%3Crect width='122' height='132' x='0' y='18' fill='%230B1220'/%3E%3Cpolygon points='12,98 48,80 74,93 38,111' fill='%236E82A4'/%3E%3Cpolygon points='38,111 74,93 74,105 38,123' fill='%232A3757'/%3E%3Cpolygon points='48,56 84,38 110,51 74,69' fill='%23E4EDFB'/%3E%3Cpolygon points='74,69 110,51 110,63 74,81' fill='%238195B4'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+{% block head %}
+<link rel="preload" as="image" type="image/webp"
+      imagesrcset="{{ asset('brand/desk/shelf-1280.webp') }} 1280w, {{ asset('brand/desk/shelf-2048.webp') }} 2048w" imagesizes="100vw">
+<script>document.documentElement.classList.add('js')</script>
 <style>
-  :root{
-    color-scheme: dark;
-    /* One ground, one ink, one accent -- the brand's own. */
-    --deep:#0B1220; --deep-2:#0E1626; --deep-3:#121C2F;
-    --bone:#F8F9FA; --read:#DCE4F0; --steel:#8A99B4; --steel-2:#5E6C86;
-    --sky:#CFE4FF;
-    --line:rgba(207,228,255,.13);
-    /* The three shelves keep the colours the library already uses. */
-    --material:#CFE4FF; --qb:#E4B46A; --info:#7FD4B0;
-
-    --display:"Sora","Helvetica Neue",Arial,sans-serif;
-    --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-
-    /* Five sizes. No sixth. */
-    --t1:clamp(88px,20.5vw,310px);   /* the monument */
-    --t2:clamp(31px,3vw,44px);        /* section headings: modest, per the direction */
-    --t3:clamp(21px,2.1vw,28px);     /* statements */
-    --t4:19px;                        /* item names */
-    --t5:16px;                        /* running text, nav, footer */
-
-    --gutter:24px;
-    --stage:47vw;                     /* the fixed half */
-  }
-  *,*::before,*::after{box-sizing:border-box}
   html{scroll-behavior:smooth}
-  html,body{margin:0}
-  body{
-    background:var(--deep); color:var(--bone);
-    font:var(--t5)/1.6 var(--body);
-    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  section[id]{scroll-margin-top:68px}
+  .band{padding-block:clamp(84px,11vw,168px)}
+  .band .lead{margin-top:26px}
+
+  /* ---- the desk -------------------------------------------------------- */
+  .desk{margin-top:-68px}
+  .pin{position:relative;min-height:100vh;min-height:100svh;overflow:hidden;overflow:clip;isolation:isolate}
+  .scene{position:absolute;inset:0 0 auto;height:100vh;height:100svh;z-index:-1}
+  /* The picture is 16:9 with the shelf on its right, so it is pinned right and
+     always covers. */
+  .frame{position:absolute;right:-8vw;top:50%;width:max(108vw,177.78vh);width:max(108vw,177.78svh);aspect-ratio:16/9;transform:translateY(-50%)}
+  .frame img{position:absolute;display:block;max-width:none}
+  .frame .base{inset:0;width:100%;height:100%}
+  .lit{transition:filter .5s ease}
+  .desk.dark .lit{filter:brightness(.34) saturate(.75)}
+  .scene::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(11,18,32,.92),rgba(11,18,32,.55) 34%,transparent 52%),linear-gradient(transparent 82%,var(--night))}
+  .switch{position:absolute;left:78.6%;top:15.5%;width:11%;height:36%;border:0;padding:0;background:none;cursor:pointer;border-radius:50% 50% 20% 20%}
+  .fly{position:absolute;left:0;top:0;width:var(--w);display:none;will-change:transform,opacity}
+  .fly.page{width:calc(var(--w)*.34)}
+
+  .beats{position:relative;min-height:100vh;min-height:100svh;display:grid;align-items:center;max-width:1240px;margin:0 auto;padding:96px var(--gutter) 60px}
+  .beat{max-width:min(600px,43vw)}
+  .beat h1,.beat h2{font-size:clamp(46px,5.6vw,88px)}
+  .beat .lead{margin-top:26px;color:#DCE4F0;max-width:430px}
+  .start{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
+  .beat .error{margin:26px 0 0}
+  .beat+.beat{margin-top:70px}
+
+  /* With script and motion allowed, the three beats share one pinned screen. */
+  @media (prefers-reduced-motion:no-preference){
+    .js .desk{height:430vh}
+    .js .pin{position:sticky;top:0;height:100vh;height:100svh}
+    .js .beats{height:100vh;height:100svh}
+    .js .beat{grid-area:1/1}
+    .js .beat+.beat{margin-top:0;opacity:0;visibility:hidden}
+    .js .prop{opacity:0}
+    .js .fly{display:block;opacity:0}
   }
-  a{color:inherit}
-  ::selection{background:var(--sky);color:var(--deep)}
-  :focus-visible{outline:2px solid var(--sky);outline-offset:3px}
-  h1,h2,h3{text-wrap:balance}
-
-  /* ---- the fixed half -------------------------------------------------- */
-  /* The stage hands over. A full-bleed band passing in front of a half-visible
-     3D scene reads as a rendering fault, not a layer -- so the scene fades out
-     while one is on screen and comes back after it, and is gone for good by the
-     closing band. Driven from the bands' own rects in script. */
-  .stage{
-    position:fixed; top:0; left:0; width:var(--stage); height:100svh;
-    padding:20px 0 20px 20px; z-index:1;
-    transition:opacity .4s ease;
+  @media (max-width:1080px){
+    .pin{display:flex;flex-direction:column;min-height:0}
+    .beats{order:0;display:block;min-height:0;padding:104px var(--gutter) 0}
+    .beat{max-width:none}
+    .beat h1,.beat h2{font-size:clamp(42px,12.4vw,76px)}
+    .beat .lead{margin-top:18px;max-width:34em}
+    .start{margin-top:24px;gap:10px}
+    .start .btn{padding:14px 18px;font-size:16px}
+    .scene{position:relative;inset:auto;order:1;height:min(100vw,56vh);height:min(100vw,56svh);margin-top:auto;overflow:visible}
+    /* centre the shelf, not the picture */
+    .frame{right:auto;left:50%;top:auto;bottom:0;width:calc(min(100vw,56vh)*1.7778);width:calc(min(100vw,56svh)*1.7778);transform:translateX(-71%);
+           -webkit-mask:linear-gradient(transparent,#000 14%),linear-gradient(90deg,transparent,#000 9%,#000 90%,transparent);-webkit-mask-composite:source-in;
+           mask:linear-gradient(transparent,#000 14%),linear-gradient(90deg,transparent,#000 9%,#000 90%,transparent);mask-composite:intersect}
+    .scene::after{background:linear-gradient(transparent 80%,var(--night))}
+    /* A failed sign-in needs the room more than the pitch does. */
+    .beat:has(.error) .lead,.beat:has(.error) .btn-q{display:none}
+    @media (prefers-reduced-motion:no-preference){
+      .js .desk{height:380vh}
+      .js .beats{height:auto;display:grid;align-items:start}
+    }
   }
-  .stage-inner{
-    position:relative; width:100%; height:100%;
-    background:var(--deep-2); overflow:hidden;
-  }
-  #scene{display:block;width:100%;height:100%}
-  .legend{
-    position:absolute; left:28px; bottom:26px; display:flex; gap:22px;
-    font-size:var(--t5); color:var(--steel); opacity:0; transition:opacity .5s ease;
-  }
-  .legend.on{opacity:1}
-  .legend span{display:flex;align-items:center;gap:8px}
-  .legend i{width:11px;height:11px;display:block}
-  .legend i.m{background:var(--material)} .legend i.p{background:var(--qb)}
-  .legend i.f{background:var(--info)}
-  /* Bottom right, opposite the legend: at the top it sat in the plates' own
-     flight path and a falling plate went straight through the words. */
-  .stage-note{position:absolute;left:28px;bottom:58px;font-size:var(--t5);
-              color:var(--steel-2);opacity:0;transition:opacity .5s ease}
-  .stage-note.on{opacity:1}
 
-  /* ---- the scrolling half ---------------------------------------------- */
-  .flow{margin-left:var(--stage); padding:0 var(--gutter)}
-  .col{padding:0 clamp(24px,3.4vw,64px)}
-  /* The narrow measure belongs to the text, not to the column: a column that
-     stops short leaves the page's right margin open with nothing to close it. */
-  .col section > p{max-width:52ch}
-  .slip{max-width:30rem}
-  .mod{max-width:46rem}
+  /* ---- just shelf it --------------------------------------------------- */
+  .say .wrap{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:center}
+  .plates{display:block;width:100%;height:auto;overflow:visible}
+  .say h2 span{display:block}
+  @media (max-width:900px){.say .wrap{grid-template-columns:minmax(0,1fr)}.say .plates{max-width:520px;margin:0 auto}}
 
-  nav{
-    position:absolute; top:0; right:0; z-index:3;
-    display:flex; gap:28px; align-items:center;
-    padding:28px clamp(24px,3.4vw,56px);
-  }
-  nav a{font-size:var(--t5);color:var(--steel);text-decoration:none;transition:color .14s}
-  nav a:hover{color:var(--bone)}
-  nav a.act{color:#08101C;background:var(--sky);padding:9px 17px;font-weight:600}
-  nav a.act:hover{background:#E6F0FF}
+  /* ---- how it works ---------------------------------------------------- */
+  .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,3.6vw,56px);margin-top:clamp(40px,5vw,72px)}
+  .trio img{display:block;width:100%;height:auto;margin-bottom:22px}
+  .trio h3{font-size:clamp(24px,2.1vw,30px)}
+  .trio .mini{display:grid;gap:9px;margin-top:22px;font-size:16px}
+  @media (max-width:860px){.trio{grid-template-columns:minmax(0,1fr);gap:56px}.trio img{max-width:380px}}
 
-  .hero{min-height:100svh;display:flex;flex-direction:column;justify-content:center;
-        position:relative;padding-bottom:clamp(44px,7svh,96px)}
-  /* The crossing wordmark. It sits at the foot of the hero in ordinary flow and
-     reaches back over the stage with a negative margin, so it ties the two
-     halves together, closes the hero's lower right, and -- being unpinned --
-     scrolls away instead of riding over every section below. */
-  h1{
-    margin:auto 0 0; z-index:2; position:relative;
-    margin-left:calc(-1 * var(--stage) + 36vw);
-    font-family:var(--display); font-weight:200; font-size:var(--t1);
-    letter-spacing:-.05em; line-height:.84; color:var(--bone);
-  }
-  .hero-read{margin:auto 0}
-  .lede{font-family:var(--display);font-weight:200;font-size:var(--t3);line-height:1.3;
-        letter-spacing:-.02em;color:var(--bone);margin:0;max-width:24ch}
-  .under{margin:24px 0 0;color:var(--bone);max-width:30ch;font-size:clamp(19px,1.6vw,23px);
-         line-height:1.45;font-weight:500}
-  /* a highlighter stroke in the shelf colours: the three things it files, picked out */
-  .under mark{color:inherit;background:linear-gradient(transparent 58%,rgba(207,228,255,.38) 58%);
-              padding:0 2px}
-  .under mark:nth-of-type(2){background-image:linear-gradient(transparent 58%,rgba(228,180,106,.45) 58%)}
-  .under mark:nth-of-type(3){background-image:linear-gradient(transparent 58%,rgba(127,212,176,.42) 58%)}
-  .start{margin-top:32px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-  .btn{display:inline-block;padding:15px 24px;background:var(--sky);color:#08101C;
-       font:600 var(--t5)/1 var(--body);text-decoration:none;border:0;cursor:pointer;
-       transition:transform .14s ease,background .14s ease}
-  .btn:hover{background:#E6F0FF;transform:translateY(-2px)}
-  .btn:active{transform:translateY(0)}
-  .btn-q{background:var(--deep-2);color:var(--bone)}
-  .btn-q:hover{background:var(--deep-3)}
+  /* ---- three shelves: our E, with real things on it --------------------- */
+  .shelves{overflow:hidden;overflow:clip;padding-bottom:0}
+  .e{position:relative;margin-top:clamp(40px,5vw,72px);margin-left:max(var(--gutter),calc((100vw - 1240px)/2 + var(--gutter)));padding-bottom:clamp(84px,11vw,168px)}
+  .e::before{content:"";position:absolute;left:0;top:0;bottom:clamp(84px,11vw,168px);width:clamp(74px,11vw,164px);background:var(--night)}
+  .arm{position:relative;display:grid;grid-template-columns:clamp(74px,11vw,164px) minmax(0,auto) minmax(0,1fr);align-items:center;gap:clamp(16px,2.4vw,40px);
+       min-height:clamp(118px,12.4vw,176px);padding-right:var(--gutter);background:var(--c);color:var(--night)}
+  .arm+.arm{margin-top:clamp(34px,4.4vw,64px)}
+  .arm>.ico{width:clamp(38px,4.6vw,66px);height:auto;aspect-ratio:1;justify-self:center;--shelf-plate:#fff}
+  .arm h3{font-weight:800;font-size:clamp(25px,3.3vw,48px);letter-spacing:-.04em;margin:0}
+  .arm p{margin:5px 0 0;color:var(--night);font-size:clamp(15px,1.3vw,18px)}
+  .arm ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+  .arm li{display:flex;align-items:center;gap:8px;background:#fff;padding:9px 13px;font:500 14px/1.25 var(--mono)}
+  .arm li svg{width:20px;height:20px;flex:none}
+  .arm li.new{background:var(--night);color:#fff;animation:land .6s var(--ease)}
+  @keyframes land{from{transform:translateY(-120px) rotate(-5deg);opacity:0}}
+  @media (max-width:760px){.arm{grid-template-columns:74px minmax(0,1fr);padding-block:18px}.arm ul{grid-column:2;justify-content:flex-start}.arm li:not(.new):nth-child(n+2){display:none}}
+  .try{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px clamp(28px,5vw,80px);align-items:end;margin-top:clamp(36px,4.4vw,60px)}
+  .try .field input{padding-left:17px;font-size:16px}
+  .try .field .btn{min-height:0}
+  .try .out{margin:0;color:var(--fg);min-height:3.1em;align-self:center}
+  .try .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{border:0;padding:10px 13px;background:rgba(255,255,255,.62);color:var(--night);font:500 13.5px/1.2 var(--mono);cursor:pointer;transition:background-color .15s}
+  .chip:hover{background:#fff}
+  @media (max-width:900px){.try{grid-template-columns:minmax(0,1fr)}}
 
-  section{padding:clamp(104px,13vw,196px) 0 0}
-  h2{font-family:var(--display);font-weight:200;font-size:var(--t2);letter-spacing:-.03em;
-     line-height:1.0;margin:0 0 20px}
-  h3{font-family:var(--body);font-weight:600;font-size:var(--t4);margin:0 0 6px;
-     letter-spacing:-.01em}
-  p{margin:0 0 16px;color:var(--read)}
-  .say{color:var(--bone)}
+  /* ---- ask like you text ------------------------------------------------ */
+  .talk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(36px,6vw,96px);align-items:center}
+  .asks{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}
+  .asks button{border:0;border-radius:20px;border-bottom-right-radius:5px;padding:13px 18px;background:#fff;color:var(--night);font:600 17px/1.25 var(--body);cursor:pointer;transition:transform .16s var(--ease),background-color .16s}
+  .asks button:hover{background:var(--lamp);transform:translateY(-2px)}
+  .phone{background:var(--night);padding:20px 20px 24px;height:min(640px,82vh);height:min(640px,82svh);min-height:460px;display:flex;flex-direction:column}
+  .phone .who{display:flex;align-items:center;gap:13px;padding-bottom:16px;border-bottom:2px solid var(--night-3);color:#fff;font-weight:600}
+  .phone .who small{display:block;font-weight:400;font-size:14.5px;color:var(--steel)}
+  .phone .who svg{width:30px;height:auto}
+  .log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:11px;padding-top:18px;scrollbar-width:thin;scrollbar-color:var(--night-3) transparent}
+  .log>:first-child{margin-top:auto}
+  .log .bub{animation:pop .34s var(--ease)}
+  .log .bub.me{background:var(--royal);color:var(--night);font-weight:600}
+  .log .later{margin:6px auto;font:500 13.5px/1.4 var(--mono);color:var(--steel)}
+  .log .bub.me .doc{background:rgba(255,255,255,.30)} .log .bub.me .doc small{color:var(--night)}
+  @keyframes pop{from{transform:translateY(14px);opacity:0}}
+  .dots{display:flex;gap:5px;padding:16px 18px}.dots i{width:7px;height:7px;background:var(--light);animation:dot 1s infinite}.dots i+i{animation-delay:.15s}.dots i+i+i{animation-delay:.3s}
+  @keyframes dot{50%{opacity:.25;transform:translateY(-4px)}}
+  @media (max-width:900px){.talk{grid-template-columns:minmax(0,1fr)}}
 
-  /* the itinerary slip */
-  .slip{background:var(--bone);color:#0B1220;padding:30px 28px;margin-top:34px;
-        clip-path:polygon(0 0,100% 0,100% calc(100% - 11px),96% 100%,92% calc(100% - 11px),
-          88% 100%,84% calc(100% - 11px),80% 100%,76% calc(100% - 11px),72% 100%,
-          68% calc(100% - 11px),64% 100%,60% calc(100% - 11px),56% 100%,52% calc(100% - 11px),
-          48% 100%,44% calc(100% - 11px),40% 100%,36% calc(100% - 11px),32% 100%,
-          28% calc(100% - 11px),24% 100%,20% calc(100% - 11px),16% 100%,12% calc(100% - 11px),
-          8% 100%,4% calc(100% - 11px),0 100%)}
-  .slip h4{font:600 var(--t5)/1.3 var(--body);margin:26px 0 10px;color:#0B1220}
-  .slip h4:first-child{margin-top:0}
-  .slip .row{display:flex;align-items:baseline;gap:8px;font-size:var(--t5);
-             color:#3B475B;padding:5px 0}
-  .slip .row b{font-weight:400;color:#0B1220}
-  .slip .dots{flex:1;border-bottom:2px dotted #C3CBD8;transform:translateY(-4px)}
-  .slip .tot{display:flex;justify-content:space-between;gap:12px;background:#0B1220;
-             color:var(--bone);margin:24px -28px -30px;padding:15px 28px 26px;
-             font-size:var(--t5);font-weight:600}
+  /* ---- deadline --------------------------------------------------------- */
+  .due2{overflow:hidden;overflow:clip;padding-block:0}
+  .due2 .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,4vw,64px);align-items:center;min-height:min(820px,92vh)}
+  .due2 h2{font-size:clamp(58px,9.4vw,150px)}
+  .due2 .copy{padding-block:clamp(72px,9vw,130px)}
+  .due2 .lead{margin-top:28px}
+  .due2 img{display:block;width:100%;max-width:520px;height:auto;justify-self:end;transform:translateY(calc((1 - var(--q,1))*90px))}
+  @media (max-width:860px){.due2 .wrap{grid-template-columns:minmax(0,1fr);min-height:0;gap:0}.due2 .copy{padding-bottom:20px}.due2 img{max-width:300px;justify-self:center;margin-bottom:56px}}
 
-  /* four real exchanges, in WhatsApp's own dark colours so they read as the chat at a glance */
-  .wa{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:34px;max-width:46rem}
-  .wa-chat{margin:0;background:#0B141A;border:1px solid var(--line);padding:0 12px 14px;
-           display:flex;flex-direction:column;gap:6px;font:400 14.5px/1.4 var(--body)}
-  .wa-chat figcaption{display:flex;align-items:center;gap:9px;margin:0 -12px 8px;padding:11px 14px;
-           background:#1F2C34;color:var(--read);font-size:13.5px;font-weight:500}
-  .wa-chat figcaption span{width:20px;height:20px;display:grid;place-items:center;flex:none;
-           background:var(--sky);color:#08101C;font-size:11px;font-weight:700}
-  .wa-chat .msg{max-width:88%;padding:7px 9px 6px;border-radius:8px;color:#E9EDEF;position:relative}
-  .wa-chat .out{align-self:flex-end;background:#005C4B;border-top-right-radius:0}
-  .wa-chat .in{align-self:flex-start;background:#1F2C34;border-top-left-radius:0}
-  .wa-chat .msg b{display:block;font-weight:600;margin-bottom:2px}
-  .wa-chat .msg b.sp{margin-top:8px}
-  .wa-chat time{float:right;margin:7px 0 -3px 10px;font-size:11px;color:rgba(233,237,239,.6)}
-  .wa-chat .doc{display:flex;align-items:center;gap:9px;background:rgba(0,0,0,.18);
-           border-radius:6px;padding:8px;margin-bottom:5px;font-size:13.5px;overflow-wrap:anywhere}
-  .wa-chat .doc i{font-style:normal;font-size:10px;font-weight:700;flex:none;padding:5px 4px;
-           background:#E4B46A;color:#08101C;border-radius:3px}
-  .wa-chat .doc small{margin-left:auto;padding-left:6px;color:rgba(233,237,239,.6);flex:none}
-  .wa-chat .due{display:block;padding:5px 0 5px 10px;border-left:2px solid #E4B46A;margin-top:6px}
-  .wa-chat .due small{display:block;font-size:12.5px;color:rgba(233,237,239,.65)}
-  .wa-chat .btns{align-self:flex-start;display:flex;gap:4px;width:88%}
-  .wa-chat .btns span{flex:1;text-align:center;background:#1F2C34;color:#53BDEB;
-           padding:7px;border-radius:8px;font-weight:500}
-  @media (max-width:620px){.wa{grid-template-columns:1fr}}
+  /* ---- the website, and the price ---------------------------------------- */
+  .look{padding-bottom:0}
+  .shots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:clamp(20px,4vw,56px);align-items:center;margin-top:clamp(36px,4.4vw,60px)}
+  .shots img{display:block;width:100%;height:auto}
+  .shots .small{border-radius:34px;box-shadow:0 0 0 9px var(--night-3),0 0 0 11px rgba(207,228,255,.28)}
+  @media (max-width:760px){.shots{grid-template-columns:minmax(0,1fr)}.shots .big{width:calc(100% + var(--gutter)*2);max-width:none;margin-inline:calc(var(--gutter)*-1)}.shots .small{max-width:270px;margin:0 auto}}
+  .cost{position:relative;overflow:hidden;overflow:clip;isolation:isolate}
+  .cost .pic{position:absolute;z-index:-1;right:0;top:0;height:100%;width:min(62vw,900px);object-fit:cover;object-position:50% 78%;
+    -webkit-mask:linear-gradient(90deg,transparent,#000 38%),linear-gradient(transparent,#000 14%,#000 86%,transparent);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 38%),linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-composite:intersect}
+  .cost .copy{max-width:640px}
+  .cost ul{list-style:none;margin:34px 0 0;padding:0;display:grid;gap:15px;max-width:30em;font-size:18px}
+  .cost li{display:flex;gap:14px;align-items:flex-start}
+  .cost li svg{width:25px;height:25px;flex:none;margin-top:1px;--shelf-plate:var(--lamp)}
+  .cost .btn{margin-top:38px}
+  @media (max-width:860px){.cost{padding-bottom:0}.cost .pic{position:static;width:calc(100% + var(--gutter)*2);margin:20px calc(var(--gutter)*-1) 0;height:auto;aspect-ratio:1;-webkit-mask:linear-gradient(transparent,#000 16%);mask:linear-gradient(transparent,#000 16%)}}
 
-  /* small proof beside text */
-  /* Stacked, and the picture takes the whole measure. Side by side it was
-     360px of a 900px screenshot -- 40%, which turns its own text into grey
-     hatching. Cropped at the right instead, where these screens hold only
-     chevrons, so the words stay the size they were drawn. */
-  .mod{display:flex;flex-direction:column;gap:16px;align-items:stretch;
-       margin:0 0 clamp(68px,7.5vw,104px)}
-  .mod:last-child{margin-bottom:0}
-  /* The rule needs air under it: these screens start with their own heading at
-     the very top edge, and a 2px accent flush against it reads as a strike. */
-  .shot{width:100%;background:var(--deep-2);overflow:hidden;line-height:0;
-        border-top:2px solid var(--sky);padding-top:15px}
-  .shot img{width:125%;max-width:none;height:auto;display:block}
-  .mod .txt{min-width:0}
-  /* The folder tree, drawn in markup: a picture of it would go stale, this cannot. */
-  .tree{background:var(--deep-2);border:1px solid var(--line);padding:0 0 18px;
-        font:400 15px/1.2 var(--body);color:var(--read)}
-  .tree .bar{display:flex;justify-content:space-between;padding:11px 16px;margin-bottom:12px;
-             border-bottom:1px solid var(--line);color:var(--steel-2);font-size:13px;letter-spacing:.04em}
-  .tree .bar span:first-child{color:var(--steel);font-family:var(--display);font-weight:600}
-  .tree ul{list-style:none;margin:0;padding:0 0 0 18px}
-  .tree > ul{padding-left:16px}
-  .tree li{position:relative;padding-left:16px}
-  .tree ul ul li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--line)}
-  .tree ul ul li:last-child::before{bottom:auto;height:15px}
-  .tree ul ul li::after{content:"";position:absolute;left:0;top:15px;width:11px;border-top:1px solid var(--line)}
-  .tree .n{display:inline-flex;align-items:baseline;gap:8px;padding:6px 0}
-  .tree .term{font-family:var(--display);font-weight:300;font-size:var(--t3);color:var(--bone)}
-  .tree .term em{font:500 11px/1 var(--body);font-style:normal;letter-spacing:.08em;
-                 text-transform:uppercase;color:#08101C;background:var(--sky);padding:4px 7px}
-  .tree .sub{font-weight:600;color:var(--bone)}
-  .tree .sh::before{content:"";width:9px;height:9px;flex:none;align-self:center}
-  .tree .sh.m::before{background:var(--material)} .tree .sh.p::before{background:var(--qb)}
-  .tree .sh.a::before{background:var(--info)}
-  .tree .sh i{font-style:normal;font-size:12px;color:var(--steel-2)}
-  .tree .f{color:var(--read)}
-  .tree .f small{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--steel-2);
-                 border:1px solid var(--line);padding:2px 5px}
-  .tree .e{color:var(--steel-2);font-style:italic}
-  @media (max-width:620px){.tree{font-size:14px}.tree ul{padding-left:12px}.tree li{padding-left:13px}}
-  .mod p{font-size:var(--t5);margin:0;color:var(--read)}
+  /* ---- questions --------------------------------------------------------- */
+  .qa{columns:2;column-gap:clamp(36px,6vw,96px);margin-top:clamp(36px,4.4vw,60px)}
+  .qa div{break-inside:avoid;padding-bottom:30px}
+  .qa h3{font-size:20px}
+  .qa p{margin:0}
+  @media (max-width:760px){.qa{columns:1}}
 
-  /* input half / output half -- released from the column, full width */
-  .wide{margin-left:calc(-1 * var(--stage) - var(--gutter));
-        width:100vw; padding:0; position:relative; z-index:2}
-  .io{display:grid;grid-template-columns:1fr 1fr;min-height:84svh}
-  .io .half{position:relative;padding:clamp(40px,5vw,86px) clamp(26px,4vw,72px) 92px;
-            display:flex;flex-direction:column;justify-content:center}
-  .io .side-in{background:var(--deep-3)}
-  .io .side-out{background:var(--bone);color:#0B1220}
-  .io .side-out p{color:#3B475B}
-  .io h2{position:absolute;bottom:28px;left:clamp(26px,4vw,72px);margin:0}
-  .chat{max-width:34ch}
-  .chat p{background:#1F3350;padding:13px 16px;margin:0 0 10px;color:var(--bone);
-          font-size:var(--t4);line-height:1.45}
-  .chat small{display:block;font-size:var(--t5);color:#A8B6CC;margin-top:6px}
-  .reply{background:#fff;padding:18px 20px;max-width:36ch;font-size:var(--t5);
-         line-height:1.55;color:#0B1220}
-  .reply b{display:block;margin-bottom:7px}
-  /* Inside data-ui: the product's own record separator. */
-  .reply .row{display:flex;gap:12px;align-items:center;padding:10px 0 0;margin-top:10px;
-              border-top:1px solid #E3E7ED} /* taste-skill-ignore */
-  .reply .tag{flex:none;width:34px;height:34px;display:grid;place-items:center;
-              background:#EDF3FC;color:#2C5B9E;font:600 11px/1 var(--body)}
-
-  /* prices like a menu */
-  .menu{columns:2;column-gap:56px;margin-top:30px}
-  .grp{break-inside:avoid;margin:0 0 30px}
-  .grp h3{font-family:var(--display);font-weight:300;font-size:var(--t3);margin-bottom:12px}
-  .it{display:flex;justify-content:space-between;gap:16px;align-items:baseline;
-      padding:7px 0;font-size:var(--t4)}
-  .it .nm{font-weight:500}
-  .it .d{display:block;font-size:var(--t5);color:var(--steel);max-width:34ch;
-         margin-top:2px;font-weight:400}
-  .it .pr{font-variant-numeric:tabular-nums;white-space:nowrap}
-
-  /* answers as reading text */
-  .qa{columns:2;column-gap:56px;margin-top:26px}
-  .qa p{break-inside:avoid;margin:0 0 20px;font-size:var(--t5);line-height:1.58;
-        color:var(--read)}
-  .qa b{color:var(--bone);font-weight:500}
-
-  /* first step, already open */
-  .close{background:var(--sky);color:#08101C;min-height:76svh;display:grid;
-         grid-template-columns:1fr 1fr;align-items:end;gap:40px;
-         padding:clamp(40px,6vw,80px) clamp(26px,4vw,72px)}
-  .close h2{color:#08101C;font-size:clamp(40px,4.6vw,70px);line-height:.96;margin:0}
-  .close .sub{color:#2C3E57;margin:16px 0 0;max-width:30ch}
-  /* The one thing on the page that genuinely floats: a dialog, open above it. */
-  .open{background:#fff;padding:26px;align-self:center;max-width:460px;width:100%;
-        box-shadow:0 18px 50px -24px rgba(8,16,28,.5)} /* taste-skill-ignore */
-  .open label{display:block;font-size:var(--t5);color:#3B475B;margin-bottom:9px}
-  /* Real form fields keep their lines. */
-  .open .field{display:flex;border:1px solid #C3CBD8;background:#fff} /* taste-skill-ignore */
-  .open .cc{padding:14px;color:#6B7893;border-right:1px solid #C3CBD8;font-size:var(--t4)} /* taste-skill-ignore */
-  .open input{flex:1;min-width:0;border:0;padding:14px;font:400 var(--t4)/1 var(--body);
-              color:#0B1220;background:transparent}
-  .open input:focus{outline:none}
-  .open .field:focus-within{border-color:#2C5B9E}
-  .open .btn{width:100%;margin-top:14px;padding:16px;background:#0B1220;color:var(--bone)}
-  .open .btn:hover{background:#17233A}
-  .open .fine{font-size:var(--t5);color:#6B7893;margin:12px 0 0}
-
-  /* Full-bleed and opaque: inside the column it had 168px a side and broke the
-     one line it carries over three, while the fixed stage showed through the
-     page's last screen with its slabs sliced by the viewport edge. */
-  footer{position:relative;z-index:2;background:var(--deep);
-         margin-left:calc(-1 * var(--stage) - var(--gutter));width:100vw;
-         display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:24px;
-         padding:clamp(76px,10vh,132px) clamp(26px,4vw,72px) 34px}
-  footer .l,footer .r{color:var(--steel)}
-  footer .c{display:flex;gap:24px;justify-content:center}
-  footer .r{text-align:right}
-  footer a{color:var(--bone);text-decoration:none}
-  footer a:hover{text-decoration:underline}
-
-  /* the live thing */
-  .try{margin-top:28px;background:var(--deep-2);padding:22px}
-  .try label{display:block;color:var(--steel);margin-bottom:10px;font-size:var(--t5)}
-  .try .field{display:flex;gap:10px}
-  /* A real form field. */
-  .try input{flex:1;min-width:0;background:var(--deep-3);border:1px solid var(--line);
-             color:var(--bone);padding:13px 14px;font:400 var(--t5)/1 var(--body)} /* taste-skill-ignore */
-  .try input:focus{outline:none;border-color:var(--sky)}
-  .try .out{margin:14px 0 0;font-size:var(--t5);color:var(--steel);min-height:3em}
-  .try .out b{color:var(--bone);font-weight:500}
-  .try .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-  .try .chip{background:var(--deep-3);color:var(--steel);border:0;
-             padding:8px 12px;font:400 var(--t5)/1 var(--body);cursor:pointer;
-             transition:color .14s,background .14s}
-  .try .chip:hover{color:#08101C;background:var(--sky)}
-  .try .chip,.try .out .fk{display:inline-flex;align-items:center;gap:7px}
-  .try .ico{width:15px;height:15px;flex:none}
-  .try .out .fk{vertical-align:-2px;color:var(--bone)}
-
-  /* entrances */
-  .rise{opacity:0;transform:translateY(22px);
-        transition:opacity .66s cubic-bezier(.22,.61,.36,1),
-                   transform .66s cubic-bezier(.22,.61,.36,1)}
-  .rise.in{opacity:1;transform:none}
-
-  /* ---- phone: the stage becomes a band at the top, then releases -------- */
-  @media (max-width:900px){
-    :root{--stage:0px}
-    .stage{position:sticky;width:100%;height:56svh;padding:60px 16px 0;z-index:1}
-    .flow{margin-left:0;padding:0 16px;position:relative;z-index:2;
-          background:var(--deep)}
-    .col{padding:0;max-width:none}
-    nav{position:fixed;top:0;left:0;right:0;justify-content:flex-end;gap:16px;
-        padding:12px 16px;background:var(--deep);z-index:4}
-    nav a.hide-s{display:none}
-    /* On a phone the name leads, so the button under it is not a kicker. One
-       h1, moved by order -- a second copy would leave the first with no size. */
-    h1{order:-1;margin:16px 0 18px;font-size:22vw;letter-spacing:-.05em}
-    .hero-read{margin:0}
-    .hero{min-height:auto;padding:0 0 36px}
-    .mod{flex-direction:column;gap:14px}
-    .shot{width:100%}
-    .io{grid-template-columns:1fr}
-    .io .half{min-height:62svh}
-    /* Wide enough to close the right edge, capped so the line stays readable. */
-    .chat,.reply{max-width:none}
-    .lede{max-width:20ch}
-    .under,.close .sub{max-width:56ch}
-    .slip,.mod{max-width:none}
-    .col section > p{max-width:62ch}
-    .close{grid-template-columns:1fr;align-items:start}
-    .close h2{font-size:13vw}
-    footer{grid-template-columns:1fr;margin-left:-16px;width:100vw;
-           padding:clamp(60px,9vh,96px) 16px 28px}
-    footer .c{justify-content:flex-start;flex-wrap:wrap}
-    footer .r{text-align:left}
-  }
-  /* The price list and the answers keep two columns down to phone width. In
-     one wide column a short row ("Cancelling ... free") puts its two halves at
-     opposite edges with a third of the page empty between them. */
-  @media (max-width:620px){
-    .menu,.qa{columns:1}
-  }
-  @media (prefers-reduced-motion:reduce){
-    html{scroll-behavior:auto}
-    .rise{opacity:1;transform:none;transition:none}
-    .btn{transition:none}
-  }
+  /* ---- the end ------------------------------------------------------------ */
+  .end{position:relative;overflow:hidden;overflow:clip;isolation:isolate;padding-top:clamp(84px,10vw,150px);text-align:center}
+  .end h2{font-size:clamp(52px,8.6vw,136px)}
+  .end .lead{margin:26px auto 34px}
+  .end img{display:block;width:100%;height:auto;margin-top:clamp(-70px,-4vw,-20px);-webkit-mask:linear-gradient(transparent,#000 22%);mask:linear-gradient(transparent,#000 22%);position:relative;z-index:-1}
+  @media (max-width:760px){.end img{width:150%;max-width:none;margin-left:-25%;margin-top:0}}
 </style>
-</head>
-<body>
+{% endblock %}
 
-<nav>
-  <a class="hide-s" href="#how">How it works</a>
-  <a class="hide-s" href="#shelves">Shelves</a>
-  <a class="hide-s" href="#price">Price</a>
-  <a class="hide-s" href="#questions">Questions</a>
-  {% if visitor %}<a class="act" href="/buy">Buy now</a>
-  {% else %}<a class="act" href="/auth/google">Start</a>{% endif %}
-</nav>
+{% block nav_action %}<a class="btn" href="/buy">Buy now</a>{% endblock %}
 
-<div class="stage" aria-hidden="true">
-  <div class="stage-inner">
-    <canvas id="scene"></canvas>
-    <span class="stage-note">your shelf, assembling</span>
-    <div class="legend" id="legend">
-      <span><i class="m"></i>Material</span>
-      <span><i class="p"></i>Question Bank</span>
-      <span><i class="f"></i>Info</span>
+{% block body %}
+<main>
+
+<section class="desk" data-ground="night" id="top">
+  <div class="pin">
+    <div class="scene">
+      <div class="frame">
+        <img class="base lit" alt="" fetchpriority="high" width="2048" height="1152"
+             srcset="{{ asset('brand/desk/shelf-1280.webp') }} 1280w, {{ asset('brand/desk/shelf-2048.webp') }} 2048w" sizes="100vw"
+             src="{{ asset('brand/desk/shelf-1280.webp') }}">
+        {% for name, left, top, width in (
+             ('phone', 65.039, 70.92, 11.23), ('paper', 46.68, 61.545, 14.258), ('calc', 58.984, 56.25, 9.229),
+             ('chai', 60.498, 31.163, 5.957), ('notes', 57.471, 10.764, 15.918), ('books', 46.191, 12.326, 18.701)) %}
+        <img class="prop lit" data-prop="{{ name }}" alt="" src="{{ asset('brand/desk/' ~ name ~ '.webp') }}"
+             style="left:{{ left }}%;top:{{ top }}%;width:{{ width }}%">
+        {% endfor %}
+        <button class="switch" type="button" aria-pressed="true" aria-label="Desk lamp" title="Lamp"></button>
+      </div>
+      {# x,y on a wide screen; x,y on a phone; which prop it turns into #}
+      {% for name, wide, small, prop in (
+           ('b6', '46,13', '4,1', 'books'), ('b9', '71,9', '44,7', 'notes'), ('b3', '56,25', '30,22', 'paper'),
+           ('b2', '47,38', '2,40', 'notes'), ('b5', '77,26', '62,26', 'books'), ('b8', '68,42', '40,52', 'calc'),
+           ('b4', '47,61', '3,64', 'calc'), ('b7', '76,60', '50,74', 'paper'), ('b1', '57,73', '16,84', 'books'),
+           ('sheet0', '65,10', '36,0', 'notes'), ('sheet1', '91,8', '84,12', 'paper'), ('sheet2', '42,14', '78,44', 'books'),
+           ('sheet3', '92,46', '86,66', 'notes'), ('sheet4', '61,54', '6,20', 'paper')) %}
+      <img class="fly{{ ' page' if 'sheet' in name else '' }}" alt="" data-wide="{{ wide }}" data-small="{{ small }}" data-to="{{ prop }}"
+           src="{{ asset('brand/desk/' ~ name ~ '.webp') }}">
+      {% endfor %}
+    </div>
+
+    <div class="beats">
+      <div class="beat">
+        <h1>Your whole semester, in one chat.</h1>
+        <p class="lead">Forward it once. Ask for it whenever. SHELF is a WhatsApp contact that files your
+          notes, papers and deadlines, and sends them back when you ask.</p>
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <div class="start">{{ start() }}<a class="btn btn-q" href="#how">See how it works</a></div>
+      </div>
+      <div class="beat">
+        <h2>It's in one of these 14 groups.</h2>
+        <p class="lead">The PDF you need was sent once, weeks ago, by somebody whose name is now just a dot.</p>
+      </div>
+      <div class="beat">
+        <h2>Or it's on your shelf.</h2>
+        <p class="lead">Forward a thing once and it goes under the right subject. It stays there till you ask for it.</p>
+      </div>
     </div>
   </div>
-</div>
+</section>
 
-<main class="flow">
-  <div class="col">
+<section class="band say" data-ground="lamp">
+  <div class="wrap">
+    {% include "site/_plates.html" %}
+    <div>
+      <h2><span>No app.</span> <span>No folders.</span> <span>One more contact.</span></h2>
+      <p class="lead">You already forward things all day. Forward them to SHELF too. That is the whole habit.</p>
+    </div>
+  </div>
+</section>
 
-    <header class="hero">
-      <div class="hero-read">
-      <p class="lede rise">Forward it once. Ask for it whenever.</p>
-      <p class="under rise">One WhatsApp contact that files the <mark>notes</mark>,
-        <mark>slides</mark> and <mark>deadlines</mark> you forward.</p>
-      <div class="start rise">
-        {% if visitor %}<a class="btn" href="/buy">Buy now, ₹{{ rupees }} a month</a>
-        {% else %}<a class="btn" href="/auth/google">Start, ₹{{ rupees }} a month</a>{% endif %}
-        <a class="btn btn-q" href="#how">See how it works</a>
+<section class="band" data-ground="bone" id="how">
+  <div class="wrap">
+    <h2>Forward. Filed. Found.</h2>
+    <div class="trio">
+      <div>
+        <img src="{{ asset('brand/scenes/filed-light.svg') }}" alt="" width="232" height="180" loading="lazy">
+        <h3>Forward it</h3>
+        <p>Notes, slides, a photo of the timetable. Add a few words if you like.</p>
+        <div class="mini"><div class="bub me">{{ doc("maths_unit3.pdf", "PDF, 4 MB") }}maths unit3 notes</div></div>
       </div>
-      {% if error %}<p class="under" role="alert" style="color:#E4B46A">{{ error }}</p>{% endif %}
+      <div>
+        <img src="{{ asset('brand/scenes/all-done-light.svg') }}" alt="" width="232" height="180" loading="lazy">
+        <h3>It gets filed</h3>
+        <p>Right subject, right shelf. If your words fit two subjects, it asks. It doesn't guess.</p>
+        <div class="mini"><div class="bub"><b>Added to your shelf</b>Saved maths_unit3.pdf as "Maths Unit 3 Notes" under Mathematics.</div></div>
       </div>
-      <h1>shelf</h1>
-    </header>
-
-    <section id="how">
-      <h2 class="rise">Forward. Filed. Found.</h2>
-      <p class="rise say">Nothing to set up on the day you need it. The filing already
-        happened, in the chat you were already in.</p>
-
-      <div class="wa rise">
-        <figure class="wa-chat">
-          <figcaption><span>1</span>Forward it with a caption</figcaption>
-          <div class="msg out">
-            <span class="doc"><i>PDF</i>maths_unit3.pdf<small>4 MB</small></span>
-            maths unit3 notes<time>9:41</time></div>
-          <div class="msg in"><b>📥 Added to your shelf</b>
-            Saved maths_unit3.pdf as “Maths Unit 3 Notes” under Mathematics.<time>9:41</time></div>
-        </figure>
-
-        <figure class="wa-chat">
-          <figcaption><span>2</span>Ask the way you'd ask a friend</figcaption>
-          <div class="msg out">send cs pyqs<time>22:07</time></div>
-          <div class="msg in">
-            <span class="doc"><i>PDF</i>Computer Science Previous Year Papers<small>2 MB</small></span>
-            <time>22:07</time></div>
-        </figure>
-
-        <figure class="wa-chat">
-          <figcaption><span>3</span>Forward the announcement</figcaption>
-          <div class="msg out">DBMS mini project report due 26th nov<time>13:15</time></div>
-          <div class="msg in"><b>📅 Coming up</b>
-            Saved “DBMS Mini Project Report”, due Thu 26 Nov, 11:59 PM.
-            <b class="sp">⏰ Reminder</b>Want a reminder a day before?<time>13:15</time></div>
-          <div class="btns"><span>Yes</span><span>No</span></div>
-        </figure>
-
-        <figure class="wa-chat">
-          <figcaption><span>4</span>Ask what's coming up</figcaption>
-          <div class="msg out">whats due this week<time>08:30</time></div>
-          <div class="msg in"><b>📅 Coming up</b>
-            <span class="due">DBMS Mini Project Report<small>Thu 26 Nov, 11:59 PM</small></span>
-            <span class="due">OS Assignment 2<small>Sat 28 Nov, 11:59 PM</small></span>
-            <span class="due">Maths CIE 3<small>Mon 30 Nov, 9:00 AM</small></span>
-            <time>08:30</time></div>
-        </figure>
+      <div>
+        <img src="{{ asset('brand/scenes/found-dark.svg') }}" alt="" width="232" height="180" loading="lazy">
+        <h3>Ask for it</h3>
+        <p>Three weeks later, 1:48 am. Say it the way you would text a friend.</p>
+        <div class="mini"><div class="bub me">send maths unit 3</div><div class="bub">{{ doc("maths_unit3.pdf", "PDF, 4 MB") }}Maths Unit 3 Notes</div></div>
       </div>
+    </div>
+  </div>
+</section>
 
-      <div class="try rise">
-        <label for="fn">Hand it a filename the way WhatsApp gives you one</label>
+<section class="band shelves" data-ground="sky" id="shelves">
+  <div class="wrap">
+    <h2>Three shelves. Every subject.</h2>
+    <p class="lead">The same three, always, even when one is empty. So you never have to wonder where a thing went.</p>
+    <div class="try">
+      <form id="try">
+        <label for="fn">Hand it a file, named the way WhatsApp names them</label>
         <div class="field">
-          <input id="fn" type="text" value="CamScanner 03-01-2026 10.14.pdf"
-                 autocomplete="off" spellcheck="false" aria-describedby="filed">
-          <button class="btn" type="button" id="go">File it</button>
+          <input id="fn" type="text" value="maths unit4 notes.pdf" autocomplete="off" spellcheck="false" aria-describedby="filed">
+          <button class="btn" type="submit">Shelf it</button>
         </div>
         <div class="chips">
-          <button class="chip" type="button">maths unit3 notes.pdf</button>
           <button class="chip" type="button">computer science previous year papers.pdf</button>
           <button class="chip" type="button">3rd yr syllabus.pdf</button>
-          <button class="chip" type="button">IMG-20261031-WA0042.jpg</button>
+          <button class="chip" type="button">CamScanner 03-01-2026 10.14.pdf</button>
         </div>
-        <p class="out" id="filed" aria-live="polite">A scanner's filename says nothing, so
-          this one waits for you to say what it is. Try one of the others.</p>
-      </div>
-    </section>
-
-    <section id="shelves">
-      <h2 class="rise">Three shelves, every subject</h2>
-      <p class="rise say">The same three in every subject, always all three, even when one
-        is empty. A tree whose shape depends on what is already in it cannot be learned.</p>
-
-      <div class="mod rise">
-        <div class="tree" role="tree" aria-label="An example shelf: one term, its subjects, and three shelves in each">
-          <div class="bar"><span>shelf</span><span>/files</span></div>
-          <ul>
-            <li role="treeitem" aria-expanded="true"><span class="n term">Semester 5<em>current</em></span>
-              <ul>
-                <li role="treeitem" aria-expanded="true"><span class="n sub">Mathematics</span>
-                  <ul>
-                    <li><span class="n sh m">Material<i>2</i></span>
-                      <ul>
-                        <li><span class="n f">Maths Unit 3 Notes<small>pdf</small></span></li>
-                        <li><span class="n f">Maths Unit 4 Notes<small>pdf</small></span></li>
-                      </ul></li>
-                    <li><span class="n sh p">Question Bank<i>1</i></span>
-                      <ul><li><span class="n f">Maths CIE 2 Paper<small>jpg</small></span></li></ul></li>
-                    <li><span class="n sh a">Info &amp; Admin<i>0</i></span>
-                      <ul><li><span class="n e">empty, still here</span></li></ul></li>
-                  </ul></li>
-                <li role="treeitem" aria-expanded="true"><span class="n sub">Computer Science</span>
-                  <ul>
-                    <li><span class="n sh m">Material<i>1</i></span>
-                      <ul><li><span class="n f">CS Unit 1 Slides<small>pdf</small></span></li></ul></li>
-                    <li><span class="n sh p">Question Bank<i>1</i></span>
-                      <ul><li><span class="n f">Computer Science Previous Year Papers<small>pdf</small></span></li></ul></li>
-                    <li><span class="n sh a">Info &amp; Admin<i>1</i></span>
-                      <ul><li><span class="n f">Lab Internals Schedule<small>jpg</small></span></li></ul></li>
-                  </ul></li>
-                <li><span class="n sub">Miscellaneous</span>
-                  <ul>
-                    <li><span class="n sh a">Info &amp; Admin<i>1</i></span>
-                      <ul><li><span class="n f">3rd Year Syllabus<small>pdf</small></span></li></ul></li>
-                  </ul></li>
-              </ul></li>
-          </ul>
-        </div>
-        <div class="txt">
-          <h3>Your terms, then your subjects</h3>
-          <p>A folder here is a question the database answers, not a row somebody made.
-            Nothing to create, rename, move or repair.</p>
-        </div>
-      </div>
-
-      <div class="mod rise">
-        <div class="shot"><img src="/static/shots/shelves.png" width="900" height="360"
-             alt="A subject page showing the Material, Question Bank and Info shelves side by side."
-             loading="lazy"></div>
-        <div class="txt">
-          <h3>Material, Question Bank, Info &amp; Admin</h3>
-          <p>Say “previous year papers” and it lands on Question Bank. Free-form types grow a folder
-            per phrasing, and forty folders in one subject is worse than no drive at all.</p>
-        </div>
-      </div>
-
-      <div class="mod rise">
-        <div class="shot"><img src="/static/shots/deadlines.png" width="900" height="400"
-             alt="The deadlines page listing three upcoming submissions with their dates."
-             loading="lazy"></div>
-        <div class="txt">
-          <h3>Deadlines it noticed</h3>
-          <p>Somebody announces a submission in the group and you forward it. The date is
-            kept, and you are nudged the day before, not the morning of.</p>
-        </div>
-      </div>
-
-      <div class="mod rise">
-        <div class="shot"><img src="/static/shots/search.png" width="900" height="420"
-             alt="Search results for the word dcn, matching files across subjects."
-             loading="lazy"></div>
-        <div class="txt">
-          <h3>Search the words you used</h3>
-          <p>Not the scanner's words. A file called “CamScanner 03-01-2026 10.14.pdf” is
-            kept under whatever you called it when you sent it.</p>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <section class="wide" id="reply">
-    <div class="io">
-      <div class="half side-in">
-        <div class="chat rise">
-          <p>dbms unit3 notes<small>with a 4 MB PDF attached</small></p>
-          <p>also this is the one sir said is important<small>two seconds later</small></p>
-        </div>
-        <h2 style="color:var(--bone)">You type</h2>
-      </div>
-      <div class="half side-out">
-        <div class="reply rise" data-ui>
-          <b>Added to your shelf</b>
-          Saved <strong>DBMS_U3.pdf</strong> as “DBMS Unit 3 Notes” under Database Systems.
-          <span class="row"><span class="tag">PDF</span><span>DBMS Unit 3 Notes · Material</span></span>
-        </div>
-        <p class="rise" style="margin-top:18px;max-width:34ch">Two messages two seconds
-          apart are one turn, so you get one reply and not two. Both are about the same
-          file, and it knows that.</p>
-        <h2 style="color:#0B1220">it files</h2>
-      </div>
-    </div>
-  </section>
-
-  <div class="col">
-    <section id="price">
-      <h2 class="rise">What ₹{{ rupees }} buys</h2>
-      <p class="rise say">One price, every term, everything included. No storage tiers and
-        nothing that costs extra the week before an exam.</p>
-
-      <div class="menu rise">
-        <div class="grp">
-          <h3>Filing</h3>
-          <div class="it"><span class="nm">Files you forward<span class="d">PDFs, slides, scans, photos, pasted notices</span></span><span class="pr">unlimited</span></div>
-          <div class="it"><span class="nm">Subjects a term<span class="d">added and renamed by asking</span></span><span class="pr">12</span></div>
-        </div>
-        <div class="grp">
-          <h3>Asking</h3>
-          <div class="it"><span class="nm">Questions in chat<span class="d">plain words, English or Hinglish</span></span><span class="pr">unlimited</span></div>
-          <div class="it"><span class="nm">The website<span class="d">browse instead of asking, on two devices</span></span><span class="pr">included</span></div>
-        </div>
-        <div class="grp">
-          <h3>Remembering</h3>
-          <div class="it"><span class="nm">Deadlines kept<span class="d">spotted in what you forward</span></span><span class="pr">unlimited</span></div>
-          <div class="it"><span class="nm">Reminders a month<span class="d">capped, so a stray “daily” can't drain it</span></span><span class="pr">60</span></div>
-        </div>
-        <div class="grp">
-          <h3>Leaving</h3>
-          <div class="it"><span class="nm">A copy of everything<span class="d">asked for in chat, sent back as files</span></span><span class="pr">free</span></div>
-          <div class="it"><span class="nm">Cancelling<span class="d">you keep the term you paid for</span></span><span class="pr">free</span></div>
-        </div>
-      </div>
-    </section>
-
-    <section id="questions">
-      <h2 class="rise">Questions</h2>
-      <div class="qa rise">
-        <p><b>Do I have to install anything?</b> No. It is one more contact in the WhatsApp
-          you already have open. The website is for browsing and is optional.</p>
-        <p><b>How does it know which subject?</b> From what you say when you send it. If
-          your words fit two subjects, it asks instead of guessing.</p>
-        <p><b>What if I send forty files at once?</b> That is one reply, not forty. Messages
-          arriving together are treated as a single turn.</p>
-        <p><b>Can it read a scan?</b> It reads the caption you send with it, and it reads
-          photographs: a timetable screenshot becomes your subject list.</p>
-        <p><b>What about .zip files?</b> WhatsApp never delivers those to us, so nothing can
-          store them. Send the files inside, and it will tell you so if you try.</p>
-        <p><b>Who sees my notes?</b> Nobody here reads them. Logs carry identifiers only:
-          never message text, never your number.</p>
-        <p><b>Is my number safe?</b> You prove it by sending <i>us</i> a code from your own
-          phone. Nothing is ever sent to you, so there is nothing to be talked out of.</p>
-        <p><b>What if I stop paying?</b> You keep what you paid for until that period ends.
-          After that access closes, and the data is deleted on the schedule the privacy
-          policy states.</p>
-        <p><b>Can I get everything back out?</b> Ask, and it sends a copy of all of it.
-          Leaving should cost nothing.</p>
-        <p><b>Does it work on a cheap phone?</b> Yes. The chat is WhatsApp, and the website
-          is text and pictures with nothing to install.</p>
-      </div>
-    </section>
-  </div>
-
-  <section class="wide">
-    <div class="close">
-      <div>
-        <h2>Start your shelf</h2>
-        <p class="sub">Sign in, prove the number you use WhatsApp on, then forward the
-          first thing. Nothing is charged until that number is proved.</p>
-      </div>
-      <form class="open" action="/auth/google" method="get" data-ui>
-        <label for="num">The number WhatsApp is on</label>
-        <div class="field">
-          <span class="cc">+91</span>
-          <input id="num" name="hint" type="tel" inputmode="numeric"
-                 placeholder="98765 43210" autocomplete="tel-national" maxlength="11">
-        </div>
-        <button class="btn" type="submit">Continue with Google</button>
-        <p class="fine">We ask Google who you are, then ask your phone to prove itself.
-          Both happen before any payment.</p>
       </form>
+      <p class="out" id="filed" aria-live="polite">Watch which shelf it lands on.</p>
     </div>
-  </section>
+  </div>
+  <div class="e">
+    {% for key, colour, ic, name, what, files in (
+         ('material', 'var(--material)', 'notes', 'Material', 'Notes, slides, textbooks', (('Maths Unit 3 Notes','pdf'), ('CS Unit 1 Slides','ppt'))),
+         ('qb', 'var(--qb)', 'question-bank', 'Question Bank', 'Past papers, question banks, model answers', (('DBMS CIE 2 Paper','img'), ('OS Question Bank','doc'))),
+         ('info', 'var(--info)', 'info', 'Info & Admin', 'Syllabus, timetables, announcements', (('Odd Semester Timetable','img'),))) %}
+    <div class="arm" data-shelf="{{ key }}" style="--c:{{ colour }}">
+      {{ icon.i(ic) }}
+      <div><h3>{{ name }}</h3><p>{{ what }}</p></div>
+      <ul>{% for f, k in files %}<li>{{ icon.i("file-" ~ k, "f") }}{{ f }}</li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+  </div>
+</section>
 
-  <footer>
-    <span class="l">One contact that files what you forward</span>
-    <span class="c">
-      <a href="/terms">Terms</a><a href="/privacy">Privacy</a>
-      <a href="/refunds">Refunds</a><a href="/cancel">Cancel</a>
-      <a href="/contact">Contact</a>
-    </span>
-    <span class="r">© 2026 · <a href="/privacy">Privacy</a></span>
-  </footer>
+<section class="band" data-ground="deep" id="ask">
+  <div class="wrap talk">
+    <div>
+      <h2>Ask like you text.</h2>
+      <p class="lead">English, Hinglish, half a sentence. Tap one.</p>
+      <div class="asks">
+        <button type="button" data-a="due">kal kuch due hai?</button>
+        <button type="button" data-a="paper">last year ka os paper</button>
+        <button type="button" data-a="none">do i have daa unit 5</button>
+        <button type="button" data-a="remind">remind me monday 8am to submit the lab record</button>
+      </div>
+    </div>
+    <div class="phone">
+      <div class="who">{{ logo.mark() }}<span>SHELF Campus<small>keeps your college stuff</small></span></div>
+      <div class="log" id="log" aria-live="polite" tabindex="0" aria-label="An example chat">
+        <div class="bub me">{{ doc("DBMS_unit2.pdf", "PDF, 2.1 MB") }}dbms unit 2 notes</div>
+        <div class="bub"><b>Added to your shelf</b>Saved DBMS_unit2.pdf as "DBMS Unit 2 Notes" under DBMS.</div>
+        <p class="later">three weeks later, 1:48 am</p>
+        <div class="bub me">send dbms unit 2</div>
+        <div class="bub">{{ doc("DBMS_unit2.pdf", "PDF, 2.1 MB") }}DBMS Unit 2 Notes</div>
+      </div>
+    </div>
+  </div>
+  <template id="a-due"><div class="bub"><b>Coming up</b>DAA Assignment 2, tomorrow, 5:00 PM</div></template>
+  <template id="a-paper"><div class="bub">{{ doc("os_2025_see.pdf", "PDF, 1.4 MB") }}OS Previous Year Paper 2025</div></template>
+  <template id="a-none"><div class="bub"><b>Not on your shelf</b>I don't have "DAA unit 5" saved. Send it and I'll keep it.</div></template>
+  <template id="a-remind"><div class="bub"><b>Reminder set</b>Submit the lab record, Mon, 8:00 AM.</div></template>
+</section>
+
+<section class="due2" data-ground="coral" data-q>
+  <div class="wrap">
+    <div class="copy">
+      <h2>Deadline kab hai?</h2>
+      <p class="lead">Forward the announcement. SHELF finds the date in it, saves it, and offers to remind you
+        the day before. Not the morning of.</p>
+    </div>
+    <img src="{{ asset('brand/scenes/calendar.svg') }}" alt="A calendar block that says Friday, 5pm" width="196" height="280" loading="lazy">
+  </div>
+</section>
+
+<section class="band look" data-ground="night">
+  <div class="wrap">
+    <h2>Or just look.</h2>
+    <p class="lead">Everything you forward is on a website too: same shelves, a search box, nothing to install.</p>
+    <div class="shots">
+      <img class="big" src="{{ asset('brand/library-1600.webp') }}" width="1600" height="1372" loading="lazy"
+           srcset="{{ asset('brand/library-900.webp') }} 900w, {{ asset('brand/library-1600.webp') }} 1600w" sizes="(max-width:760px) 100vw, 900px"
+           alt="My Shelf on the SHELF website: a glass bookcase under a lamp, with a door each for subjects, deadlines, reminders, older semesters and the account.">
+      <img class="small" src="{{ asset('brand/library-phone.webp') }}" width="780" height="1560" loading="lazy"
+           alt="The same page on a phone: a search box, what is due this week, and what just landed.">
+    </div>
+  </div>
+</section>
+
+<section class="band cost" data-ground="night" id="price">
+  <div class="wrap">
+    <div class="copy">
+      <h2>₹{{ (rupees / 30)|round|int }} a day. Your chai costs more.</h2>
+      <p class="lead">₹{{ rupees }} a month. One plan, everything in it.</p>
+      <ul>
+        {% for ic, line in (
+             ('forward', 'Forward notes, slides, papers and photos. Filed by subject.'),
+             ('ask', 'Ask in the chat, or browse on the website.'),
+             ('deadline', 'Deadlines saved from the announcements you forward.'),
+             ('reminder', 'Up to 60 reminders a month.'),
+             ('subject', 'Up to 12 subjects a term.'),
+             ('done', 'Cancel anytime. You keep the month you paid for.')) %}
+        <li>{{ icon.i(ic) }}<span>{{ line }}</span></li>
+        {% endfor %}
+      </ul>
+      {{ start() }}
+    </div>
+    <img class="pic" src="{{ asset('brand/chai-1080.webp') }}" width="1080" height="1350" loading="lazy"
+         srcset="{{ asset('brand/chai-640.webp') }} 640w, {{ asset('brand/chai-1080.webp') }} 1080w" sizes="(max-width:860px) 100vw, 62vw"
+         alt="A glass of chai under a desk lamp, with three one-rupee coins beside it.">
+  </div>
+</section>
+
+<section class="band" data-ground="bone" id="questions">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <div class="qa">
+      {% for q, a in (
+        ("Do I have to install anything?", "No. It is one more contact in the WhatsApp you already have open. The website is for browsing, and it is optional."),
+        ("How does it know which subject?", "From what you say when you send it. If your words fit two subjects, it asks instead of guessing."),
+        ("What if I send forty files at once?", "You get one reply, not forty. Messages that arrive together are treated as one."),
+        ("Can it read a scan?", "It reads the caption you send with it, and it can read photos: a picture of your timetable becomes your subject list."),
+        ("What about .zip files?", "WhatsApp never delivers those to us, so nothing can store them. Send the files inside. It will tell you so if you try."),
+        ("Who sees my notes?", "Nobody here reads them. Our logs hold ID numbers only, never what you wrote and never your phone number. The privacy page has the details."),
+        ("Is my number safe?", "You prove it by sending us a code from your own phone. No code ever travels to you, so there is nothing for anyone to talk you into sharing."),
+        ("What if I stop paying?", "You keep what you paid for until that period ends. Then access closes, and your data is deleted on the schedule in the privacy policy."),
+        ("Can I get everything back out?", "Yes. Ask us for a copy and we send you all of it."),
+        ("Does it work on a cheap phone?", "Yes. The chat is WhatsApp, and the website is light: text and small pictures.")) %}
+      <div><h3>{{ q }}</h3><p>{{ a }}</p></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="end" data-ground="night">
+  <div class="wrap">
+    <h2>Start your shelf.</h2>
+    <p class="lead">Sign in with Google, prove the WhatsApp number is yours, then forward the first thing.
+      Nothing is charged until that number is proved.</p>
+    {{ start('Buy now' if visitor else 'Continue with Google') }}
+  </div>
+  <img src="{{ asset('brand/furniture-2048.webp') }}" width="2048" height="1152" loading="lazy"
+       srcset="{{ asset('brand/furniture-1200.webp') }} 1200w, {{ asset('brand/furniture-2048.webp') }} 2048w" sizes="(max-width:760px) 150vw, 100vw"
+       alt="The word SHELF as big white letters. The E is a real shelf, holding books, a question paper and a calendar.">
+</section>
 </main>
-
-<script>
-/* ------------------------------------------------------------------ *
- * The stage: an isometric 3D renderer. No library.
- *
- * The brand mark is isometric, so perspective would be less faithful as
- * well as heavier. The whole projection is:
- *     sx = (x - z) * cos30 ;  sy = (x + z) * sin30 - y
- * Boxes draw back to front (painter's algorithm) with three flat tones
- * each -- lit top, two stepped sides. No gradients anywhere.
- * ------------------------------------------------------------------ */
-(function () {
-  var cv = document.getElementById('scene');
-  if (!cv || !cv.getContext) return;
-  var ctx = cv.getContext('2d');
-  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  var COS30 = Math.cos(Math.PI / 6), SIN30 = 0.5;
-  var TINT = ['#CFE4FF', '#E4B46A', '#7FD4B0'];
-
-  function shade(hex, f) {                     // a flat tone step, never a gradient
-    var n = parseInt(hex.slice(1), 16);
-    return 'rgb(' + Math.round(((n >> 16) & 255) * f) + ',' +
-                    Math.round(((n >> 8) & 255) * f) + ',' +
-                    Math.round((n & 255) * f) + ')';
-  }
-
-  var W = 0, H = 0, S = 1, ox = 0, oy = 0;
-  function size() {
-    var r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
-    W = r.width; H = r.height;
-    if (!W || !H) return;
-    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
-    ctx.setTransform(d, 0, 0, d, 0, 0);
-    S = Math.min(W, H) / 430;
-    ox = W / 2; oy = H / 2 + 64 * S;
-    fit();
-  }
-  /* A plate sliced in half by the stage's own edge reads as a clipping fault,
-     not as depth. Only the plates that would actually reach past it are pulled
-     in, along their own direction, so the scatter keeps its shape. */
-  function fit() {
-    var lim = (W / 2 - 30 * S) / (COS30 * S);
-    plates.forEach(function (pl) {
-      var d = Math.abs(pl.cx0 - pl.cz0), k = d > lim ? lim / d : 1;
-      pl.cx = pl.cx0 * k; pl.cz = pl.cz0 * k;
-    });
-  }
-  function pt(x, y, z) {
-    return [ox + (x - z) * COS30 * S, oy + ((x + z) * SIN30 - y) * S];
-  }
-
-  function box(x, y, z, w, h, d, col, yaw, alpha) {
-    var c = Math.cos(yaw || 0), s = Math.sin(yaw || 0), q = [];
-    for (var i = 0; i < 4; i++) {
-      var sx = (i === 0 || i === 3) ? -w : w, sz = (i < 2) ? -d : d;
-      q.push([x + sx * c - sz * s, z + sx * s + sz * c]);
-    }
-    ctx.globalAlpha = alpha === undefined ? 1 : Math.max(0, Math.min(1, alpha));
-    function face(p, fill) {
-      ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]);
-      for (var i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]);
-      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
-    }
-    face([pt(q[3][0], y + h, q[3][1]), pt(q[2][0], y + h, q[2][1]),
-          pt(q[2][0], y - h, q[2][1]), pt(q[3][0], y - h, q[3][1])], shade(col, .50));
-    face([pt(q[2][0], y + h, q[2][1]), pt(q[1][0], y + h, q[1][1]),
-          pt(q[1][0], y - h, q[1][1]), pt(q[2][0], y - h, q[2][1])], shade(col, .32));
-    face([pt(q[0][0], y + h, q[0][1]), pt(q[1][0], y + h, q[1][1]),
-          pt(q[2][0], y + h, q[2][1]), pt(q[3][0], y + h, q[3][1])], col);
-    ctx.globalAlpha = 1;
-  }
-
-  var SHELVES = [{ y: 80, t: 0 }, { y: 14, t: 1 }, { y: -52, t: 2 }];
-  var N = 30, plates = [];
-  for (var i = 0; i < N; i++) {
-    var sh = i % 3, slot = Math.floor(i / 3);
-    plates.push({
-      shelf: sh, cx0: (Math.random() - .5) * 500, cy: 50 + Math.random() * 400,
-      cz0: (Math.random() - .5) * 500, cyaw: Math.random() * 6.283,
-      t0: .08 + (i / N) * .38, dur: .26,
-      rx: -74 + slot * 15, rz: -34 + (slot % 3) * 7, drift: Math.random() * 6.283
-    });
-  }
-
-  function ease(t) { return t < 0 ? 0 : t > 1 ? 1 : 1 - Math.pow(1 - t, 3); }
-  function lerp(a, b, t) { return a + (b - a) * t; }
-
-  var live = [], P = 0, tms = 0;
-
-  function render() {
-    if (!W || !H) return;
-    ctx.clearRect(0, 0, W, H);
-    var p = P, fold = ease((p - .74) / .26), items = [];
-
-    SHELVES.forEach(function (sh, i) {
-      if (fold > 0 && i !== 1) {
-        var tx = i === 0 ? -30 : 30, ty = i === 0 ? -46 : 46;
-        items.push({ x: lerp(0, tx, fold), y: lerp(sh.y, ty, fold), z: lerp(0, -tx, fold),
-                     w: lerp(104, 86, fold), h: lerp(7, 15, fold), d: lerp(60, 50, fold),
-                     col: i === 0 ? '#6E82A4' : '#E4EDFB', yaw: 0, a: 1 });
-        return;
-      }
-      items.push({ x: 0, y: sh.y, z: 0, w: 104, h: 7, d: 60,
-                   col: shade(TINT[sh.t], .60), yaw: 0,
-                   a: (i === 1 ? 1 - fold : 1) * (.24 + .76 * Math.min(1, p / .06)) });
-    });
-
-    plates.forEach(function (pl) {
-      var t = ease((p - pl.t0) / pl.dur);
-      var fl = Math.sin(tms / 900 + pl.drift) * (1 - t) * 11;
-      items.push({
-        x: lerp(pl.cx, pl.rx, t), y: lerp(pl.cy + fl, SHELVES[pl.shelf].y + 10, t),
-        z: lerp(pl.cz, pl.rz, t), w: 15, h: 2.2, d: 11,
-        col: TINT[pl.shelf], yaw: lerp(pl.cyaw, 0, t), a: 1 - fold
-      });
-    });
-
-    live.forEach(function (lv) {
-      var t = ease((tms - lv.born) / 1200);
-      items.push({ x: lerp(lv.cx, lv.rx, t), y: lerp(300, SHELVES[lv.shelf].y + 10, t),
-                   z: lerp(lv.cz, lv.rz, t), w: 17, h: 2.4, d: 12,
-                   col: TINT[lv.shelf], yaw: lerp(lv.cyaw, 0, t), a: 1 - fold });
-    });
-
-    items.sort(function (a, b) { return (a.x + a.z - a.y) - (b.x + b.z - b.y); });
-    items.forEach(function (o) { box(o.x, o.y, o.z, o.w, o.h, o.d, o.col, o.yaw, o.a); });
-  }
-
-  var stage = document.querySelector('.stage');
-  var bands = [].slice.call(document.querySelectorAll('.wide, footer'));
-  function cover() {
-    if (!stage) return;
-    if (innerWidth <= 900) { stage.style.opacity = ''; return; }
-    var vh = innerHeight, worst = 0;
-    bands.forEach(function (b) {
-      var r = b.getBoundingClientRect();
-      var seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
-      if (seen > 0) worst = Math.max(worst, seen / vh);
-    });
-    stage.style.opacity = String(1 - Math.max(0, Math.min(1, (worst - .16) / .26)));
-  }
-
-  function onScroll() {
-    var h = Math.max(1, document.body.scrollHeight - innerHeight);
-    P = still ? 1 : Math.min(1, Math.max(0, scrollY / (h * .60)));
-    var lg = document.getElementById('legend');
-    if (lg) lg.classList.toggle('on', P > .26 && P < .78);
-    var nt = document.querySelector('.stage-note');
-    if (nt) nt.classList.toggle('on', P < .70);
-    cover();
-  }
-  function frame(now) { tms = now || 0; render(); requestAnimationFrame(frame); }
-
-  size(); onScroll(); render();
-  addEventListener('resize', function () { size(); cover(); render(); }, { passive: true });
-  addEventListener('scroll', onScroll, { passive: true });
-  requestAnimationFrame(frame);
-
-  /* ---- the live thing: hand it a filename, watch it land ----------- */
-  var QB = /\b(pyq|previous year|question bank|qb|papers?|cie|see|model answers?)\b/i;
-  var INFO = /\b(syllabus|time ?table|circular|notice|announcement|calendar|scheme)\b/i;
-  var SHORT = { yr: 'Year', u: 'Unit', dbms: 'DBMS', dcn: 'DCN', aiml: 'AIML', pyq: 'PYQ', qb: 'QB',
-                sem: 'Semester', fafl: 'FAFL', bda: 'BDA', ppt: 'Slides', qb: 'Question Bank',
-                cie: 'CIE', see: 'SEE', os: 'OS', se: 'SE' };
-  var SCANNER = /^(camscanner|img[-_ ]?\d|whatsapp (image|document)|doc|scan|image|photo)/i;
-
-  function esc(s) {
-    return String(s).replace(/[<>&]/g, function (c) {
-      return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; });
-  }
-  /* A file-type mark: the eye tells a PDF from a photo before it reads the name. */
-  var ICONS = {
-    pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
-         '<path d="M14 3v5h5"/><path d="M8.5 16v-3h1.2a1 1 0 0 1 0 2H8.5m4.5 1v-3h.8a1.5 1.5 0 0 1 0 3z"/>',
-    img: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/>' +
-         '<path d="m21 16-5-5-9 9"/>'
-  };
-  function icon(raw) {
-    var kind = /\.(jpe?g|png|webp|heic|gif)$/i.test(raw) ? 'img' : 'pdf';
-    return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-label="' +
-      (kind === 'img' ? 'Image' : 'PDF') + '" role="img">' + ICONS[kind] + '</svg>';
-  }
-  function named(raw) { return '<b class="fk">' + icon(raw) + esc(raw) + '</b>'; }
-  function tidy(raw) {
-    return raw.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_+/g, ' ')
-      /* "unit3" is one word to a scanner and two to a student. */
-      .replace(/([a-z])(\d)/gi, '$1 $2')
-      .replace(/\s+/g, ' ').trim().split(' ').map(function (w) {
-        var k = w.toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (SHORT[k]) return SHORT[k];
-        if (/^\d+$/.test(w)) return w;
-        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
-      }).join(' ');
-  }
-  function fileIt(raw) {
-    var out = document.getElementById('filed');
-    raw = (raw || '').trim();
-    if (!raw) return;
-    if (SCANNER.test(raw)) {
-      out.innerHTML = named(raw) + '. A scanner’s filename says nothing, ' +
-        'so this one waits for you to say what it is. That ask is the whole feature.';
-      return;
-    }
-    var shelf = QB.test(raw) ? 1 : INFO.test(raw) ? 2 : 0;
-    out.innerHTML = 'Saved ' + named(raw) + ' as <b>' + esc(tidy(raw)) + '</b>, filed on <b>' +
-      ['Material', 'Question Bank', 'Info &amp; Admin'][shelf] + '</b>.';
-    live.push({ shelf: shelf, cx: (Math.random() - .5) * 320, cz: 280,
-                cyaw: Math.random() * 6.283, rx: 54, rz: -30 + Math.random() * 10,
-                born: tms });
-    if (live.length > 6) live.shift();
-  }
-
-  var inp = document.getElementById('fn');
-  document.getElementById('go').addEventListener('click', function () { fileIt(inp.value); });
-  inp.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); fileIt(inp.value); }
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('.try .chip'), function (c) {
-    var name = c.textContent;
-    c.innerHTML = icon(name) + esc(name);
-    c.addEventListener('click', function () { inp.value = name; fileIt(name); });
-  });
-
-  /* ---- entrances --------------------------------------------------- */
-  if ('IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (es) {
-      es.forEach(function (e, i) {
-        if (!e.isIntersecting) return;
-        var el = e.target;
-        setTimeout(function () { el.classList.add('in'); }, (i % 5) * 75);
-        io.unobserve(el);
-      });
-    }, { rootMargin: '0px 0px -10% 0px' });
-    Array.prototype.forEach.call(document.querySelectorAll('.rise'), function (el) {
-      io.observe(el);
-    });
-  } else {
-    Array.prototype.forEach.call(document.querySelectorAll('.rise'), function (el) {
-      el.classList.add('in');
-    });
-  }
-})();
-</script>
-</body>
-</html>
+{% include "site/_landing.js.html" %}
+{% endblock %}

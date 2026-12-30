@@ -1,240 +1,135 @@
-{# The public site. Dark-first and single-theme on purpose: the brand is a dark
-   identity (DEEP ground, metallic mark, SKY accent), and a light variant would
-   be a different design rather than the same one inverted. #}
+{# The public site. Night by default, with one warm lamp, as the brand kit has it;
+   a page or a section can stand on another ground by naming it, and every colour
+   on top follows (see brand/_head.html). #}
+{% import "brand/_logo.html" as logo %}
+{% import "_icons.html" as icon %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B1220">
-{# The mark as an inline data: URI. One fewer request than a .ico, and it
-   cannot fall out of step with the lockup above because it is the same art. #}
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 30 118 102'%3E%3Crect width='122' height='132' x='0' y='18' fill='%230B1220'/%3E%3Cpolygon points='12,98 48,80 74,93 38,111' fill='%236E82A4'/%3E%3Cpolygon points='38,111 74,93 74,105 38,123' fill='%232A3757'/%3E%3Cpolygon points='48,56 84,38 110,51 74,69' fill='%23E4EDFB'/%3E%3Cpolygon points='74,69 110,51 110,63 74,81' fill='%238195B4'/%3E%3C/svg%3E">
-
-{# Social preview. The growth channel for a student tool is somebody pasting
-   the link into a class group, and without these that paste is a bare URL. #}
+<title>{% block title %}SHELF{% endblock %}</title>
+{# The growth channel for a student tool is somebody pasting the link into a
+   class group, and without these that paste is a bare URL. #}
+<meta name="description" content="Forward your notes, papers and deadlines on WhatsApp. SHELF files them by subject and sends back what you ask for. ₹{{ rupees }} a month.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SHELF">
-<meta property="og:title" content="SHELF — forward it once, ask for it whenever">
-<meta property="og:description" content="One WhatsApp contact that files your notes, slides and deadlines, and gives them back when you ask in plain words. Rs 89 a month.">
+<meta property="og:title" content="SHELF: your whole semester, in one chat">
+<meta property="og:description" content="Forward your notes, papers and deadlines on WhatsApp. SHELF files them by subject and sends back what you ask for. ₹{{ rupees }} a month.">
+<meta property="og:image" content="{{ site_url }}{{ asset('brand/link-preview.jpg') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A glass shelf shaped like an S, holding books, notes and a glass of chai, next to a lamp.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="SHELF — forward it once, ask for it whenever">
-<meta name="twitter:description" content="One WhatsApp contact that files your notes, slides and deadlines, and gives them back when you ask in plain words.">
-<meta name="description" content="Forward your notes, slides and deadlines to one WhatsApp contact. SHELF files them and gives them back when you ask — in plain words.">
-<title>{% block title %}SHELF{% endblock %}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+{% include "brand/_head.html" %}
 <style>
-  /* Layout: a single 1080 column on a dark ground; one lit moment (the mark and
-     the horizon line) in the hero, everything below it quiet and rectilinear. */
-  :root{
-    color-scheme: dark;
-    --deep:#0B1220;        /* brand DEEP — the ground */
-    --deep-2:#0E1626;      /* raised surface */
-    --deep-3:#121C2F;      /* input wells, hover */
-    --bone:#F8F9FA;        /* brand BONE — primary text */
-    --sky:#CFE4FF;         /* brand SKY — accent */
-    --sky-dim:#7FA8DE;     /* accent at rest, for lines and small type */
-    --steel:#8A99B4;       /* secondary text: grey biased toward the navy */
-    --steel-2:#5E6C86;     /* tertiary */
-    --line:rgba(207,228,255,.13);
-    --line-2:rgba(207,228,255,.07);
-    --ok:#7FD4B0;
-    --warn:#E4B46A;
-
-    --display:"Sora", "Helvetica Neue", Arial, sans-serif;
-    --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-    --gutter:20px;
-    --radius:14px;
-  }
-  *,*::before,*::after{box-sizing:border-box}
-  html,body{margin:0}
-  body{
-    background:var(--deep); color:var(--bone);
-    font:16px/1.6 var(--body);
-    -webkit-font-smoothing:antialiased;
-    overflow-x:hidden;
-  }
+  :root{--gutter:clamp(20px,4.4vw,64px)}
+  body{overflow-x:clip}
   a{color:inherit}
-  ::selection{background:var(--sky);color:var(--deep)}
-  :focus-visible{outline:2px solid var(--sky);outline-offset:3px;border-radius:4px}
-  @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+  .wrap{max-width:1240px;margin:0 auto;padding-inline:var(--gutter)}
+  .narrow{max-width:660px;margin:0 auto;padding-inline:var(--gutter)}
 
-  .wrap{max-width:1080px;margin:0 auto;padding-inline:var(--gutter)}
-  .narrow{max-width:620px;margin:0 auto;padding-inline:var(--gutter)}
-
-  /* ---- wordmark & marks ------------------------------------------------ */
-  .mark{display:block;width:100%;height:auto}
-  .lockup{display:flex;align-items:center;gap:14px;text-decoration:none}
-  .lockup .mark{width:34px;flex:none}
-  .wordmark{
-    font-family:var(--display);font-weight:300;letter-spacing:.42em;
-    text-indent:.42em;font-size:15px;color:var(--bone);white-space:nowrap;
-  }
+  h1,h2{font-family:var(--display);font-weight:800;letter-spacing:-.045em;line-height:.97;margin:0;text-wrap:balance}
+  h1{font-size:clamp(44px,6.4vw,92px)}
+  h2{font-size:clamp(40px,5.6vw,80px)}
+  h3{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:-.02em;line-height:1.2;margin:0 0 8px}
+  p{margin:0 0 14px;color:var(--quiet)}
+  strong{font-weight:600;color:var(--fg)}
+  .lead{font-size:clamp(18px,1.5vw,21px);line-height:1.5;color:var(--quiet);margin:0;max-width:34em;text-wrap:pretty}
+  .hint{font-size:15px;line-height:1.5;color:var(--faint);margin:14px 0 0}
+  .hint a,.lead a{color:var(--link)}
 
   /* ---- header ---------------------------------------------------------- */
-  header.bar{
-    position:sticky;top:0;z-index:30;
-    padding-top:env(safe-area-inset-top,0px);
-    background:color-mix(in srgb, var(--deep) 86%, transparent);
-    backdrop-filter:blur(14px) saturate(1.3);
-    border-bottom:1px solid var(--line-2);
-  }
-  header.bar .row{display:flex;align-items:center;gap:18px;padding-block:16px}
+  header.bar{position:sticky;top:0;z-index:30;padding-top:env(safe-area-inset-top,0px);}
+  header.bar .row{display:flex;align-items:center;gap:26px;min-height:68px}
+  header.bar{transition:background-color .25s}
+  header.bar.bare{background-color:transparent}
   .spacer{flex:1}
-  .navlink{font-size:13.5px;color:var(--steel);text-decoration:none;white-space:nowrap}
-  .navlink:hover{color:var(--bone)}
-  .navlink.linkish{background:none;border:0;padding:0;cursor:pointer;font:inherit}
+  .navlink{font-size:16px;color:var(--quiet);text-decoration:none;white-space:nowrap;padding:8px 0}
+  .navlink:hover{color:var(--fg)}
+  .navlink.linkish{background:none;border:0;cursor:pointer;font:inherit;font-size:16px}
+  header.bar .btn{min-height:44px;padding:10px 20px;font-size:16px}
   .avatar{border-radius:50%;display:block}
-  @media (max-width:620px){ .navlink.hide-s{display:none} }
+  @media (max-width:760px){.navlink.hide-s{display:none}header.bar .row{min-height:60px;gap:16px}}
 
-  /* ---- buttons --------------------------------------------------------- */
-  .btn{
-    display:inline-flex;align-items:center;justify-content:center;gap:9px;
-    font:500 15px/1 var(--body);padding:15px 22px;border-radius:10px;
-    border:1px solid transparent;cursor:pointer;text-decoration:none;
-    transition:transform .12s ease, background .12s ease, border-color .12s ease;
-  }
-  .btn-primary{background:var(--sky);color:#08101C;font-weight:600}
-  .btn-primary:hover{background:#E2EEFF;transform:translateY(-1px)}
-  .btn-ghost{border-color:var(--line);color:var(--bone);background:transparent}
-  .btn-ghost:hover{border-color:var(--sky-dim);background:var(--deep-2)}
-  .btn-full{width:100%}
-  .btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
-
-  /* ---- type ------------------------------------------------------------ */
-  .eyebrow{
-    font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.28em;
-    text-transform:uppercase;color:var(--sky-dim);margin:0 0 20px;
-  }
-  h1{
-    font-family:var(--display);font-weight:200;
-    font-size:clamp(38px,6.4vw,68px);line-height:1.04;letter-spacing:-.025em;
-    margin:0 0 20px;text-wrap:balance;
-  }
-  h1 em{font-style:normal;color:var(--sky)}
-  h2{
-    font-family:var(--display);font-weight:300;
-    font-size:clamp(26px,3.6vw,38px);line-height:1.12;letter-spacing:-.02em;
-    margin:0 0 14px;text-wrap:balance;
-  }
-  h3{font-family:var(--display);font-weight:600;font-size:17px;letter-spacing:-.01em;margin:0 0 7px}
-  .lead{font-size:clamp(16.5px,1.6vw,19px);line-height:1.6;color:var(--steel);margin:0;max-width:56ch}
-  p{margin:0 0 14px;color:var(--steel)}
-  .section{padding-block:clamp(64px,9vw,112px);border-top:1px solid var(--line-2)}
-  .section-head{max-width:60ch;margin-bottom:44px}
-
-  /* ---- surfaces -------------------------------------------------------- */
-  .panel{background:var(--deep-2);border:1px solid var(--line);border-radius:var(--radius)}
-  .grid{display:grid;gap:18px;align-items:start}
-  .g3{grid-template-columns:repeat(auto-fit,minmax(248px,1fr))}
-  .rule{height:1px;background:var(--line-2);border:0;margin:0}
-
-  label{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.22em;
-        text-transform:uppercase;color:var(--steel);margin-bottom:9px}
-  .field{display:flex;align-items:stretch;background:var(--deep-3);
-         border:1px solid var(--line);border-radius:10px;overflow:hidden}
-  .field:focus-within{border-color:var(--sky-dim)}
-  .field .cc{display:flex;align-items:center;padding-inline:15px;font-family:var(--mono);
-             font-size:15px;color:var(--steel);border-right:1px solid var(--line);background:rgba(0,0,0,.18)}
-  .field input{
-    flex:1;min-width:0;background:transparent;border:0;color:var(--bone);
-    font:400 17px/1 var(--body);padding:16px 15px;letter-spacing:.04em;
-  }
+  /* ---- forms ----------------------------------------------------------- */
+  label{display:block;font-weight:600;font-size:16px;margin-bottom:9px;color:var(--fg)}
+  .field{display:flex;align-items:stretch;background:var(--well);box-shadow:inset 0 0 0 2px var(--rule)}
+  .field:focus-within{box-shadow:inset 0 0 0 3px var(--ring)}
+  .field .cc{display:flex;align-items:center;padding-inline:18px 14px;font:500 18px/1 var(--mono);color:var(--faint)}
+  .field input{flex:1;min-width:0;background:transparent;border:0;color:var(--fg);font:500 20px/1 var(--mono);padding:19px 16px 19px 0}
   .field input:focus{outline:none}
-  .field input::placeholder{color:var(--steel-2)}
-  .hint{font-size:13px;color:var(--steel-2);margin:11px 0 0;line-height:1.5}
-  .error{background:rgba(228,110,96,.1);border:1px solid rgba(228,110,96,.32);
-         color:#F0A99E;border-radius:9px;padding:12px 14px;font-size:14px;margin-bottom:18px}
+  .field input::placeholder{color:var(--faint);opacity:.75}
+  .error{background:var(--coral);color:var(--night);padding:14px 17px;font-size:16px;line-height:1.45;margin-bottom:20px}
+  .error a{color:inherit;font-weight:600}
+  .panel{background:var(--well)}
 
-  footer.site{border-top:1px solid var(--line-2);padding-block:44px 56px;
-              padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}
-  footer.site .cols{display:flex;flex-wrap:wrap;gap:26px;align-items:center}
-  footer.site a{font-size:13.5px;color:var(--steel-2);text-decoration:none}
-  footer.site a:hover{color:var(--sky)}
-  .legal{font-size:12.5px;color:var(--steel-2);margin:22px 0 0;line-height:1.6}
+  /* ---- the three arms of our E: where somebody is in signing up --------- */
+  .steps{display:grid;gap:7px;width:132px;margin:0 0 30px}
+  .steps i{display:block;height:9px;background:var(--rule)}
+  .steps i.on:nth-child(1){background:var(--material)} .steps i.on:nth-child(2){background:var(--qb)} .steps i.on:nth-child(3){background:var(--info)}
+  .stepline{font:500 15px/1.4 var(--mono);color:var(--faint);margin:0 0 14px}
+
+  /* a page with something to do on the left and a picture of it on the right */
+  .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:center;
+       min-height:calc(100vh - 68px);min-height:calc(100svh - 68px);padding-block:clamp(36px,6vw,84px)}
+  .duo h1{font-size:clamp(42px,5vw,74px);margin-bottom:20px}
+  .duo .lead{margin-bottom:30px}
+  .duo .art{width:100%;height:auto;max-width:620px;justify-self:center}
+  @media (max-width:900px){.duo{grid-template-columns:minmax(0,1fr);min-height:0}.duo .art{max-width:420px;order:2}}
+
+  footer.site{padding-block:56px calc(48px + env(safe-area-inset-bottom,0px))}
+  footer.site .cols{display:flex;flex-wrap:wrap;gap:20px 30px;align-items:center}
+  footer.site .cols .lockup{margin-right:auto}
+  footer.site a:not(.lockup){font-size:16px;color:var(--quiet);text-decoration:none}
+  footer.site a:not(.lockup):hover{color:var(--fg);text-decoration:underline;text-underline-offset:4px}
+  .smallprint{font-size:15px;color:var(--faint);margin:30px 0 0;max-width:62em}
+  @media (max-width:620px){footer.site .cols .lockup{width:100%}}
 </style>
+{% block head %}{% endblock %}
 </head>
 <body>
 
-{% macro logomark(size) -%}
-{# Isometric S: two extruded slabs, flush along a shared diagonal so the
-   silhouette is one continuous zigzag rather than two pieces near each other.
-   Upper slab lit from the top-left, lower slab in its shadow. Drawn rather
-   than imported so it holds up at 24px in the header and 200px in the hero. #}
-<svg class="mark" viewBox="2 30 118 102" aria-hidden="true" style="width:{{ size }}px">
-  <defs>
-    <linearGradient id="lit{{ size }}" x1=".1" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset=".4" stop-color="#E4EDFB"/>
-      <stop offset="1" stop-color="#9DB4D2"/>
-    </linearGradient>
-    <linearGradient id="litFront{{ size }}" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#8195B4"/><stop offset="1" stop-color="#576B8B"/>
-    </linearGradient>
-    <linearGradient id="dim{{ size }}" x1=".1" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#6E82A4"/><stop offset="1" stop-color="#37486A"/>
-    </linearGradient>
-    <linearGradient id="dimFront{{ size }}" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#2A3757"/><stop offset="1" stop-color="#17203A"/>
-    </linearGradient>
-  </defs>
-  <!-- lower slab -->
-  <polygon points="12,98 48,80 74,93 38,111" fill="url(#dim{{ size }})"/>
-  <polygon points="38,111 74,93 74,105 38,123" fill="url(#dimFront{{ size }})"/>
-  <polygon points="12,98 38,111 38,123 12,110" fill="#131E33"/>
-  <!-- upper slab, drawn last so it reads as nearer -->
-  <polygon points="48,56 84,38 110,51 74,69" fill="url(#lit{{ size }})"/>
-  <polygon points="74,69 110,51 110,63 74,81" fill="url(#litFront{{ size }})"/>
-  <polygon points="48,56 74,69 74,81 48,68" fill="#46587A"/>
-</svg>
-{%- endmacro %}
-
-<header class="bar">
+<header class="bar" data-ground="night">
   <div class="wrap row">
-    <a class="lockup" href="/" aria-label="SHELF home">
-      {{ logomark(26) }}<span class="wordmark">SHELF</span>
-    </a>
+    {{ logo.lockup() }}
     <span class="spacer"></span>
     <a class="navlink hide-s" href="/#how">How it works</a>
     <a class="navlink hide-s" href="/#price">Price</a>
+    <a class="navlink hide-s" href="/#questions">Questions</a>
     {% if visitor %}
       {% if visitor.picture %}
-        <img class="avatar" src="{{ visitor.picture }}" alt="" width="24" height="24"
+        <img class="avatar" src="{{ visitor.picture }}" alt="" width="28" height="28"
              referrerpolicy="no-referrer">
       {% endif %}
-      <span class="navlink">{{ visitor.first_name or visitor.email }}</span>
+      <span class="navlink hide-s">{{ visitor.first_name or visitor.email }}</span>
       {# POST, so a third-party page cannot sign somebody out with an <img>. #}
-      <form method="post" action="/auth/signout" style="display:inline">
+      <form method="post" action="/auth/signout" style="display:contents">
         <button class="navlink linkish" type="submit">Sign out</button>
       </form>
+      {% block nav_action %}{% endblock %}
     {% else %}
-      <a class="navlink" href="/auth/google">Sign in</a>
+      <a class="btn" href="/auth/google">Sign in</a>
     {% endif %}
   </div>
 </header>
 
 {% block body %}{% endblock %}
 
-<footer class="site">
+<footer class="site" data-ground="night">
   <div class="wrap">
-    <hr class="rule" style="margin-bottom:30px">
     <div class="cols">
-      <a class="lockup" href="/" style="margin-right:auto">
-        {{ logomark(22) }}<span class="wordmark" style="font-size:13px">SHELF</span>
-      </a>
+      {{ logo.lockup(height=26) }}
       <a href="/terms">Terms</a>
       <a href="/refunds">Refunds</a>
       <a href="/privacy">Privacy</a>
       <a href="/cancel">Cancel</a>
       <a href="/contact">Contact</a>
     </div>
-    <p class="legal">
+    <p class="smallprint">
       Built for Indian college students. Prices in INR, inclusive of applicable taxes.
-      Your files stay yours — ask for a copy or a deletion at any time and we will do it.
+      Your files stay yours: ask for a copy or a deletion at any time and we will do it.
+      SHELF runs on WhatsApp but is not made by, or partnered with, WhatsApp.
     </p>
   </div>
 </footer>

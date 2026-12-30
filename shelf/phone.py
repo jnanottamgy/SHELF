@@ -36,7 +36,7 @@ def normalise(raw: str) -> str:
     """
     digits = _NON_DIGITS.sub("", raw or "")
     if not digits:
-        raise InvalidPhoneNumber("no digits in phone number")
+        raise InvalidPhoneNumber("Type the 10-digit number your WhatsApp is on.")
 
     # A leading 0 is India's national trunk prefix and is never part of the number.
     if len(digits) == NATIONAL_DIGITS + 1 and digits.startswith("0"):
@@ -47,10 +47,13 @@ def normalise(raw: str) -> str:
     elif len(digits) == len(COUNTRY_CODE) + NATIONAL_DIGITS and digits.startswith(COUNTRY_CODE):
         national = digits[len(COUNTRY_CODE) :]
     else:
-        raise InvalidPhoneNumber(f"expected a 10-digit Indian mobile, got {len(digits)} digits")
+        raise InvalidPhoneNumber(
+            f"That has {len(digits)} digit{'' if len(digits) == 1 else 's'}. "
+            "An Indian mobile number has 10."
+        )
 
     if national[0] not in MOBILE_PREFIXES:
-        raise InvalidPhoneNumber("not an Indian mobile number")
+        raise InvalidPhoneNumber("Indian mobile numbers start with 6, 7, 8 or 9. Check yours?")
 
     return COUNTRY_CODE + national
 

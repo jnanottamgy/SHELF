@@ -1,0 +1,93 @@
+{# The brand kit, once. The public site, the landing page and the library all
+   include this, so a colour or a font cannot come to mean two things.
+
+   Fonts are served from here rather than Google: no third party learns who is
+   reading, and the five files together are 60 KB, less than the old request
+   for Sora alone. "Sora" is Sora plus a rupee sign, which it never had. #}
+<meta name="theme-color" content="#0B1220">
+<link rel="icon" href="{{ asset('brand/favicon.ico') }}" sizes="48x48">
+<link rel="icon" href="{{ asset('brand/favicon.svg') }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
+<link rel="manifest" href="{{ asset('brand/site.webmanifest') }}">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="{{ asset('brand/fonts/sora-800.woff2') }}">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="{{ asset('brand/fonts/plex-400.woff2') }}">
+<style>
+  @font-face{font-family:"Sora";font-weight:800;font-display:swap;src:url("{{ asset('brand/fonts/sora-800.woff2') }}") format("woff2")}
+  @font-face{font-family:"Sora";font-weight:700;font-display:swap;src:url("{{ asset('brand/fonts/sora-700.woff2') }}") format("woff2")}
+  @font-face{font-family:"SHELF Text";font-weight:400;font-display:swap;src:url("{{ asset('brand/fonts/plex-400.woff2') }}") format("woff2")}
+  @font-face{font-family:"SHELF Text";font-weight:600;font-display:swap;src:url("{{ asset('brand/fonts/plex-600.woff2') }}") format("woff2")}
+  @font-face{font-family:"SHELF Mono";font-weight:500;font-display:swap;src:url("{{ asset('brand/fonts/mono-500.woff2') }}") format("woff2")}
+
+  :root{
+    --night:#0B1220; --night-2:#121C2F; --night-3:#1B2944;
+    --navy:#0F2A5F; --deep:#1F5FD6; --royal:#2F7BF0; --blue:#4F9DFF; --light:#9CC8FF; --sky:#CFE4FF;
+    --bone:#F8F9FA; --steel:#8A99B4; --slate:#5E6C86;
+    --lamp:#FFBE5C; --mint:#6FDDB0; --coral:#FF7A6B;
+    /* the three shelves */
+    --material:var(--blue); --qb:var(--lamp); --info:var(--mint);
+
+    --display:"Sora","Helvetica Neue",Arial,sans-serif;
+    --body:"SHELF Text","IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+    --mono:"SHELF Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --ease:cubic-bezier(.2,.8,.2,1);
+  }
+
+  /* A ground decides every colour on top of it. Two modes, from the kit: night
+     with one warm lamp, or one flat colour with night text. White text never
+     goes on blue, lamp, mint or coral. */
+  :root,[data-ground="night"]{
+    --bg:var(--night); --fg:#fff; --quiet:#B9C6DC; --faint:var(--steel); --rule:rgba(207,228,255,.17);
+    --well:var(--night-2); --link:var(--light); --act:var(--blue); --act-on:#76B3FF; --act-fg:var(--night); --ring:var(--lamp);
+    --m-t:#FFFFFF; --m-w:#1F5FD6; --m-m:#4F9DFF; --m-l:#9CC8FF; --m-b:#CFE4FF;
+  }
+  [data-ground="bone"],[data-ground="sky"],[data-ground="lamp"],[data-ground="mint"],[data-ground="coral"]{
+    --fg:var(--night); --quiet:rgba(11,18,32,.78); --faint:rgba(11,18,32,.68); --rule:rgba(11,18,32,.18);
+    --well:#fff; --link:#1A4FB4; --act:var(--night); --act-on:#22386B; --act-fg:#fff; --ring:var(--navy);
+    --m-t:#4F9DFF; --m-w:#0F2A5F; --m-m:#1F5FD6; --m-l:#9CC8FF; --m-b:#2F7BF0;
+    color-scheme:light;
+  }
+  [data-ground="bone"]{--bg:var(--bone)} [data-ground="sky"]{--bg:var(--sky)} [data-ground="lamp"]{--bg:var(--lamp)}
+  [data-ground="mint"]{--bg:var(--mint)} [data-ground="coral"]{--bg:var(--coral)}
+  [data-ground="deep"]{
+    --bg:var(--deep); --fg:#fff; --quiet:#EAF3FF; --faint:#DCE9FF; --rule:rgba(255,255,255,.28);
+    --well:rgba(11,18,32,.28); --link:#fff; --act:#fff; --act-on:var(--sky); --act-fg:var(--night); --ring:var(--lamp);
+    --m-t:#fff; --m-w:#0F2A5F; --m-m:#4F9DFF; --m-l:#9CC8FF; --m-b:#CFE4FF;
+  }
+  [data-ground]{background-color:var(--bg);color:var(--fg)}
+
+  *,*::before,*::after{box-sizing:border-box}
+  html{color-scheme:dark;-webkit-text-size-adjust:100%}
+  html,body{margin:0}
+  body{background:var(--night);color:var(--fg);font:400 17px/1.55 var(--body);-webkit-font-smoothing:antialiased}
+  img,svg{max-width:100%}
+  ::selection{background:var(--lamp);color:var(--night)}
+  :focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+  .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+  .lockup{display:inline-flex;text-decoration:none;color:var(--fg)}
+  .lockup svg{display:block;height:var(--h,30px);width:auto}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:14px 24px;
+       border:0;background:var(--act);color:var(--act-fg);font:600 17px/1.2 var(--body);text-decoration:none;cursor:pointer;
+       transition:background-color .16s,transform .16s var(--ease)}
+  .btn:hover{background:var(--act-on)}
+  .btn:active{transform:translateY(2px)}
+  .btn svg{width:20px;height:20px;flex:none}
+  .btn-q{background:transparent;color:var(--fg);box-shadow:inset 0 0 0 2px var(--rule)}
+  .btn-q:hover{background:transparent;box-shadow:inset 0 0 0 2px currentColor}
+  .btn-full{width:100%}
+
+  /* Chat bubbles are the only soft corners in the brand. The colours are ours:
+     nothing on this site is dressed up as another company's app. */
+  .bub{width:fit-content;max-width:88%;padding:12px 17px;border-radius:20px;background:var(--night-3);color:#fff;
+       border-bottom-left-radius:5px;overflow-wrap:anywhere}
+  .bub.me{margin-left:auto;background:var(--deep);border-radius:20px;border-bottom-right-radius:5px}
+  .bub b{display:block;font-weight:600}
+  .bub .doc{display:flex;align-items:center;gap:12px;margin:2px -5px 8px;padding:10px 12px;border-radius:13px;background:rgba(11,18,32,.42)}
+  .bub .doc:last-child{margin-bottom:0}
+  .bub .doc svg{width:34px;height:34px;flex:none}
+  .bub .doc span{font:500 14.5px/1.35 var(--mono);min-width:0}
+  .bub .doc small{display:block;font-size:12.5px;color:var(--light)}
+
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>

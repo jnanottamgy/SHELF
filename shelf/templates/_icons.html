@@ -1,50 +1,11 @@
-{# Inline SVG, not an icon font: three shapes do not justify a network request,
-   and an icon font that fails to load leaves a page of tofu. #}
-{% macro folder() %}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2a1.5 1.5 0 0 1 1.2.6l1 1.4h7.6A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19h-14A1.5 1.5 0 0 1 3 17.5z"/>
-</svg>{% endmacro %}
+{# Icons from the brand kit: 24 grid, 1.75 line, square corners, one solid piece
+   in each. They live in one cached file and are used by name, so drawing one on
+   a page costs a line of markup. Line colour follows the text; the solid piece
+   follows --shelf-plate. #}
+{% macro i(name, cls="ico") %}<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="{{ asset('brand/icons.svg') }}#{{ name }}"/></svg>{% endmacro %}
 
-{% macro book() %}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/>
-  <path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>
-</svg>{% endmacro %}
-
-{% macro papers() %}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M8 3.5h6.5L19 8v11.5a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/>
-  <path d="M14 3.5V8h4.5"/><path d="M5 6.5v13a1.5 1.5 0 0 0 1.5 1.5H16"/>
-</svg>{% endmacro %}
-
-{% macro notice() %}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <rect x="5" y="4.5" width="14" height="16" rx="1.6"/>
-  <path d="M9.5 3.2h5a1 1 0 0 1 1 1v1.6h-7V4.2a1 1 0 0 1 1-1z"/>
-  <path d="M8.5 11h7M8.5 14.5h7M8.5 18h4"/>
-</svg>{% endmacro %}
-
-{% macro stack() %}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <rect x="4" y="3.5" width="16" height="12" rx="1.6"/>
-  <path d="M7.5 7h9M7.5 10.5h6"/>
-  <path d="M6.5 18.5h11M8.5 21h7"/>
-</svg>{% endmacro %}
-
-{% macro drawer() %}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <rect x="3.5" y="4.5" width="17" height="6" rx="1.4"/>
-  <rect x="3.5" y="13.5" width="17" height="6" rx="1.4"/>
-  <path d="M10 7.5h4M10 16.5h4"/>
-</svg>{% endmacro %}
-
-{% macro chevron() %}<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M9 5l7 7-7 7"/>
-</svg>{% endmacro %}
-
-{# The chip reads as what the thing is, which is more useful at a glance than a
-   generic file glyph: a student scanning a list is looking for "the PDF". #}
+{# What the thing is, which is more use at a glance than a generic page: a
+   student scanning a list is looking for "the PDF". #}
 {% macro kind(resource) %}
   {%- set mime = resource.mime_type or "" -%}
   {%- if not resource.storage_ref -%}NOTE
@@ -52,16 +13,11 @@
   {%- elif mime.startswith("image/") -%}IMG
   {%- elif mime.startswith("audio/") -%}AUD
   {%- elif mime.startswith("video/") -%}VID
-  {%- elif "word" in mime or "document" in mime -%}DOC
   {%- elif "sheet" in mime or "excel" in mime -%}XLS
   {%- elif "presentation" in mime or "powerpoint" in mime -%}PPT
+  {%- elif "word" in mime or "document" in mime -%}DOC
   {%- else -%}FILE{%- endif -%}
 {% endmacro %}
 
-{# The home page bookcase: the five doors' icons, and the arrow every door carries. #}
-{% macro shelf_subjects() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4.5A1.5 1.5 0 0 1 3 16.5z"/><path d="M21 5.5A1.5 1.5 0 0 0 19.5 4H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg>{% endmacro %}
-{% macro shelf_deadlines() %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M13 14l1.5 1.5L17 13"/></svg>{% endmacro %}
-{% macro shelf_reminders() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>{% endmacro %}
-{% macro shelf_previous() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8 13h8M8 16h5"/></svg>{% endmacro %}
-{% macro shelf_account() %}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.5"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg>{% endmacro %}
-{% macro arrow() %}<span class="arr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>{% endmacro %}
+{# The same, drawn. The band takes the shelf's colour. #}
+{% macro file(resource, shelf="material") %}{% set k = kind(resource)|string %}<svg class="ftype {{ shelf or 'material' }}" viewBox="0 0 24 24" fill="none" role="img" aria-label="{{ k }}"><use href="{{ asset('brand/icons.svg') }}#file-{{ k|lower }}"/></svg>{% endmacro %}

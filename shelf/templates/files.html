@@ -18,17 +18,17 @@
 <ul class="files">
   {% for resource in files %}
   <li><a href="/files/r/{{ resource.id }}">
-    <span class="chip {{ shelf_key if shelf_key and shelf_key != 'material' else '' }}">{{ icon.kind(resource) }}</span>
+    {{ icon.file(resource, shelf_key or (resource.category|shelf_of)) }}
     <span class="fname">
       <span class="t">{{ resource|label }}</span>
       <span class="d">{% if resource.title and resource.filename %}{{ resource.filename }} · {% endif %}{{ resource.created_at.strftime('%d %b %Y') }}</span>
     </span>
-    {{ icon.chevron() }}
+    {{ icon.i("arrow", "go") }}
   </a></li>
   {% endfor %}
 </ul>
 {% else %}
-<div class="empty"><p>{{ empty }}</p></div>
+<div class="empty"><img src="{{ asset('brand/scenes/' ~ ('found' if searching else 'empty-shelf') ~ '-dark.svg') }}" alt="" width="232" height="180"><p>{{ empty }}</p></div>
 {% endif %}
 </div>
 {% endblock %}
