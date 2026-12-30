@@ -65,16 +65,16 @@
   .panel{background:var(--well)}
 
   /* ---- the three arms of our E: where somebody is in signing up --------- */
-  .steps{display:grid;gap:7px;width:132px;margin:0 0 30px}
+  .steps{display:grid;gap:7px;width:132px;margin:0 0 clamp(18px,3.4vh,30px)}
   .steps i{display:block;height:9px;background:var(--rule)}
   .steps i.on:nth-child(1){background:var(--material)} .steps i.on:nth-child(2){background:var(--qb)} .steps i.on:nth-child(3){background:var(--info)}
   .stepline{font:500 15px/1.4 var(--mono);color:var(--faint);margin:0 0 14px}
 
   /* a page with something to do on the left and a picture of it on the right */
   .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:center;
-       min-height:calc(100vh - 68px);min-height:calc(100svh - 68px);padding-block:clamp(36px,6vw,84px)}
-  .duo h1{font-size:clamp(42px,5vw,74px);margin-bottom:20px}
-  .duo .lead{margin-bottom:30px}
+       min-height:calc(100vh - 68px);min-height:calc(100svh - 68px);padding-block:clamp(28px,min(6vw,7vh),84px)}
+  .duo h1{font-size:clamp(42px,min(5vw,7.6vh),74px);margin-bottom:20px}
+  .duo .lead{margin-bottom:clamp(18px,3.4vh,30px)}
   .duo .art{width:100%;height:auto;max-width:620px;justify-self:center}
   @media (max-width:900px){.duo{grid-template-columns:minmax(0,1fr);min-height:0}.duo .art{max-width:420px;order:2}}
 
