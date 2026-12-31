@@ -33,9 +33,10 @@
   <ul>
     <li>No further charges, from that moment.</li>
     <li>Full access until the end of the period you already paid for.</li>
-    <li><strong>Nothing you have stored is deleted.</strong> It waits 90 days in
-      case you come back, then goes automatically.</li>
-    <li>Want it gone sooner? Email {{ d.support_email }} and ask — we delete
+    <li><strong>Nothing you have stored is deleted because you cancelled.</strong>
+      It is kept for {{ d.retention_days }} days after that period ends, in case you
+      come back, and then deleted automatically.</li>
+    <li>Want it gone sooner? Email {{ d.support_email }} and ask. We delete
       everything, from the database and from file storage both.</li>
   </ul>
   <p>The full terms are on the
@@ -47,7 +48,7 @@
   <h2>If you cannot sign in, or it does not work</h2>
   <p>Email <strong>{{ d.support_email }}</strong> with your number. We cancel it
     by hand the same working day and confirm by reply. If you have lost access
-    to the number itself, say so — we will verify another way rather than leave
+    to the number itself, say so. We will verify another way rather than leave
     you paying for something you cannot reach.</p>
 </section>
 {% endblock %}

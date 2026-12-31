@@ -368,6 +368,7 @@ def _paid_period(student: User) -> dict[str, object]:
         "overdue": overdue,
         "closes": closes.astimezone(IST),
         "open_until": (closes if overdue else student.paid_until).astimezone(IST),
+        "kept_for": settings.retention_days_after_lapse,
     }
 
 

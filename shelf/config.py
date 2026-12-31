@@ -106,6 +106,19 @@ class Settings(BaseSettings):
     # Changed whenever a policy changes in substance. Students are told what
     # changed, and when, rather than being asked to diff two pages.
     policy_effective_date: str = ""   # YYYY-MM-DD
+    # Who else holds students' data, and where. Settings and not words in the page, because
+    # all three are chosen by whoever deploys, and a page naming last year's company is a
+    # disclosure that is not true. The country as a reader would say it: "Singapore",
+    # "the United States".
+    hosting_company: str = ""         # runs this website and the assistant
+    hosting_country: str = ""
+    database_company: str = ""        # runs the Postgres both of them use
+    database_country: str = ""
+    ai_company: str = ""              # reads students' messages to work out what they want
+    ai_country: str = ""
+    # The day a person last read /fair-play against the live site and found it true. The
+    # 2026 e-commerce rules ask for this every year. Setting it is the signature.
+    fair_play_checked_on: str = ""    # YYYY-MM-DD
     # Days to answer a rights request. DPDP does not fix a number; saying one
     # and meeting it is the point.
     rights_response_days: int = 30

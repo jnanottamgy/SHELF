@@ -29,6 +29,7 @@ from shelf.assets import STATIC, BrandStatic
 from shelf.auth import router as auth_router
 from shelf.config import settings
 from shelf.db import DbSession
+from shelf.fair_play import router as fair_play_router
 from shelf.headers import SecurityHeaders
 from shelf.logging_config import configure_logging
 from shelf.observability import configure_error_tracking
@@ -90,6 +91,7 @@ def favicon() -> FileResponse:
 
 app.include_router(auth_router)
 app.include_router(site_router)
+app.include_router(fair_play_router)
 app.include_router(files_router)
 app.include_router(entry)
 app.add_exception_handler(NotSignedIn, not_signed_in)

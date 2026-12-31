@@ -31,6 +31,7 @@ PUBLIC = (
     "/refunds",
     "/cancel",
     "/contact",
+    "/fair-play",
     "/nothing-here",
     "/files",  # signed out: the gate
 )

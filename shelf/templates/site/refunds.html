@@ -7,7 +7,7 @@
 <section>
   <h2>The short version</h2>
   <div class="callout">
-    <p>Cancel whenever you like — it stops the next charge and you keep what
+    <p>Cancel whenever you like. It stops the next charge and you keep what
       you already paid for. New subscribers get a full refund within
       <strong>{{ d.refund_window_days }} days</strong> of the first payment, no
       reason needed. Anything we charged in error comes back in full, always.</p>
@@ -32,8 +32,9 @@
     <li>It stops all future charges.</li>
     <li>You keep full access until the end of the period already paid for.</li>
     <li><strong>Nothing you have stored is deleted because you cancelled.</strong>
-      It is kept for 90 days in case you come back, then deleted automatically.
-      Ask us and we will delete it sooner.</li>
+      It is kept for {{ d.retention_days }} days after that period ends, in case you
+      come back, and then deleted automatically. Ask us and we will delete it
+      sooner.</li>
   </ul>
 </section>
 
@@ -62,7 +63,7 @@
     <li>You were under 18 when you subscribed. Full refund, everything deleted,
       no argument.</li>
     <li>We ended your account for a reason other than your breach of the
-      <a href="/terms">terms</a> — the unused part of the period comes back.</li>
+      <a href="/terms">terms</a>. The unused part of the period comes back.</li>
   </ul>
 </section>
 
@@ -70,14 +71,14 @@
   <h2>How to ask</h2>
   <p>Email <strong>{{ d.support_email }}</strong> with the number the
     subscription is on and, if you have it, the Razorpay payment reference from
-    your receipt. That is all we need — you do not have to explain yourself.</p>
+    your receipt. That is all we need. You do not have to explain yourself.</p>
   <p>We acknowledge within <strong>48 hours</strong> and decide within
     <strong>5 working days</strong>.</p>
 </section>
 
 <section>
   <h2>How long a refund takes</h2>
-  <p>Approved refunds go back to the original payment method — we cannot send
+  <p>Approved refunds go back to the original payment method. We cannot send
     one anywhere else, and we would not be able to even if you asked.</p>
   <ul>
     <li>We issue it within <strong>5 working days</strong> of approving it.</li>
