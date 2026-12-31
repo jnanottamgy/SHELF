@@ -29,10 +29,12 @@ from shelf.assets import STATIC, BrandStatic
 from shelf.auth import router as auth_router
 from shelf.config import settings
 from shelf.db import DbSession
+from shelf.headers import SecurityHeaders
 from shelf.logging_config import configure_logging
 from shelf.router import (
     NotSignedIn,
     SubscriptionEnded,
+    broken,
     entry,
     not_signed_in,
     subscription_ended,
@@ -69,6 +71,8 @@ app.add_middleware(
     same_site="lax",
     https_only=settings.app_env == "prod",
 )
+# Added last, so it is outermost and sees every response the others made.
+app.add_middleware(SecurityHeaders)
 
 # The brand's fonts, icons and pictures. Mounted rather than inlined: a data URI
 # is paid for on every page load, and these are cached for a year instead.
@@ -88,6 +92,7 @@ app.include_router(entry)
 app.add_exception_handler(NotSignedIn, not_signed_in)
 app.add_exception_handler(SubscriptionEnded, subscription_ended)
 app.add_exception_handler(404, not_found)
+app.add_exception_handler(Exception, broken)
 logger.info("shelf starting")
 
 

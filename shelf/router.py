@@ -32,6 +32,7 @@ from shelf import cancellation, categories, download, sessions
 from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
+from shelf.headers import dress
 from shelf.library import IST, LibraryRepository
 from shelf.models import Resource, User
 from shelf.razorpay import RazorpayDep, RazorpayError
@@ -690,6 +691,22 @@ def label(resource: Resource) -> str:
 templates.env.filters["label"] = label
 # Search results mix shelves, so each row is coloured by its own.
 templates.env.filters["shelf_of"] = categories.normalise
+
+
+def broken(request: Request, _: Exception) -> Response:
+    """A bug of ours, said in words. What went wrong goes to the log and never to the page.
+
+    Dressed by hand: this answer is made outside the middleware that dresses the rest.
+    """
+    page = _gate(
+        request,
+        "That's on us",
+        "Something broke at our end. Nothing you saved is lost. Try again in a minute.",
+        ("Back to the start", "/"),
+    )
+    page.status_code = 500
+    dress(request.url.path, page.headers)
+    return page
 
 
 def not_signed_in(request: Request, _: Exception) -> Response:
