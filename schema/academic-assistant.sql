@@ -169,6 +169,7 @@ CREATE TABLE public.signup_codes (
     created_at timestamp with time zone NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     verified_at timestamp with time zone,
+    google_hint text,
     CONSTRAINT ck_signup_codes_ph_no_digits CHECK ((ph_no ~ '^91[0-9]{10}$'::text))
 );
 
@@ -252,6 +253,8 @@ CREATE TABLE public.users (
     subscription_id text,
     email text,
     google_sub text,
+    consented_at timestamp with time zone,
+    consent_version text,
     CONSTRAINT ck_users_ph_no_digits CHECK (((ph_no)::text ~ '^91[0-9]{10}$'::text))
 );
 

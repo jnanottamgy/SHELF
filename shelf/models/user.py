@@ -35,6 +35,10 @@ class User(Base):
     # The Razorpay subscription currently charging them. Nullable: a hand-provisioned
     # pilot row has none, and so does a student whose series has ended.
     subscription_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # When they ticked the box at checkout, and which policies were in force. Written by the
+    # payment webhook from the subscription's notes; this service only ever reads them.
+    consented_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    consent_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
 
     def is_entitled(self, now: datetime) -> bool:

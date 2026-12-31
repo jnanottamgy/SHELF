@@ -50,3 +50,6 @@ class SignupCode(Base):
     verified_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
+    # Which Google account claimed this number, masked ("a•••@gmail.com"). Written here and
+    # read by the assistant, which says it back in the chat: see shelf/signup.py.
+    google_hint: Mapped[str | None] = mapped_column(Text, nullable=True)
