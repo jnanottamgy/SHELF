@@ -19,9 +19,10 @@ against one database is how a half-applied schema happens.
 
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import text
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.sessions import SessionMiddleware
 
 from shelf import legal, preflight
@@ -32,6 +33,7 @@ from shelf.db import DbSession
 from shelf.fair_play import router as fair_play_router
 from shelf.headers import SecurityHeaders
 from shelf.logging_config import configure_logging
+from shelf.models import Base
 from shelf.observability import configure_error_tracking
 from shelf.router import (
     NotSignedIn,
@@ -121,7 +123,16 @@ def health() -> dict[str, str]:
 
 
 @app.get("/health/db")
-def health_db(db: DbSession) -> dict[str, str]:
-    """The one that proves the database. For a human to call, not a monitor."""
-    db.execute(text("SELECT 1"))
+def health_db(db: DbSession, response: Response) -> dict[str, str]:
+    """The one that proves the database: every table a page reads, with the columns this
+    version expects, through the login it really has. An update is kept or undone on this
+    answer. "Connected" alone was true while every page failed for want of rights."""
+    try:
+        for mapper in Base.registry.mappers:
+            db.execute(select(mapper.class_).limit(0))
+    except SQLAlchemyError as error:
+        # Not raised: this is asked twice a minute, and error tracking would fill with it.
+        logger.warning("the database cannot be read", extra={"kind": type(error).__name__})
+        response.status_code = 503
+        return {"status": "unavailable"}
     return {"status": "ok", "db": "connected"}

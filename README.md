@@ -523,9 +523,6 @@ whether or not anybody pushed. `tests/test_deploy.py` fails when a setting is mi
 
 ## Known gaps
 
-- **Nobody is told if a payment lands after a cancellation.** The refunds page promises
-  that money back in full. The assistant's webhook could check `cancellations` when a
-  charge arrives and alert a person; it does not yet.
 - **A student more than `GRACE_DAYS` past their paid date cannot sign in to cancel.** Razorpay
   has normally stopped retrying by then, and the page they see gives the support address.
 - **No "show more" on a long shelf.** Every file renders. Fine at a term's
