@@ -64,6 +64,7 @@ class TestCancelling:
         page = web.get(CANCEL).text
 
         assert _day(student.paid_until) in page  # what they keep, before they press
+        assert _day(student.paid_until + timedelta(days=90)) in page  # and for how long
         assert razorpay.calls == []
         assert _rows(db_session) == 0
 

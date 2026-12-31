@@ -220,6 +220,18 @@ class TestTappingAnOldLink:
 
         assert "That link has expired" in web.get(f"/f/{stale}").text
 
+    def test_once_it_is_over_it_leads_to_the_page_that_says_so(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        """"Ask for a new link" is no use to them: the assistant would not send one."""
+        student = make_student(db_session)
+        token = sign_in(web, db_session, student)
+        student.paid_until = datetime.now(tz=UTC) - timedelta(days=30)
+        db_session.commit()
+
+        tapped = web.get(f"/f/{token}", follow_redirects=True)
+        assert "Your subscription ended" in tapped.text
+
     def test_opening_two_links_on_one_phone_is_still_one_phone(
         self, web: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
     ) -> None:
