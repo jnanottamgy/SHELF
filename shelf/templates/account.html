@@ -18,9 +18,10 @@
     <span class="d">The number you chat with the assistant from</span></span>
     <span class="when">•••• {{ phone_tail }}</span></div></li>
   {% if overdue %}
-  <li><div class="due"><span class="fname"><span class="t">{{ 'Subscription ended' if cancelled else 'Payment overdue' }}</span>
-    <span class="d">Your paid period ended {{ paid_until.strftime('%d %b') }}. Your files stay open until this date</span></span>
-    <span class="when soon">{{ closes.strftime('%d %b %Y') }}</span></div></li>
+  <li><a href="/renew"><span class="fname"><span class="t">{{ 'Subscription ended' if cancelled else 'Payment overdue' }}</span>
+    <span class="d">You had paid until {{ paid_until.strftime('%d %b') }}. Your files close on this date.
+      <b>{{ 'Subscribe again' if cancelled else 'Pay now' }}</b></span></span>
+    <span class="when soon">{{ closes.strftime('%d %b %Y') }}</span>{{ icon.i("arrow", "go") }}</a></li>
   {% else %}
   <li><div class="due"><span class="fname"><span class="t">Paid through</span>
     <span class="d">Your files stay open to you until this date</span></span>
@@ -48,6 +49,8 @@
   .acct{max-width:760px}
   .acct .when{font-size:16px}
   .acct .d{white-space:normal}
+  .acct .d b{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+  .acct .soon{background:var(--warn);color:var(--night);padding:6px 10px}
   .stopped{display:flex;gap:15px;align-items:flex-start;max-width:760px;margin:0 0 18px;padding:17px 20px;font-size:17px;line-height:1.5;background:var(--bg);color:var(--fg)}
   .stopped .ico{flex:none;width:27px;height:27px;--shelf-plate:currentColor}
   .signout{margin-top:26px}

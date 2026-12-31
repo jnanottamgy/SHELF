@@ -28,15 +28,16 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from shelf import cancellation, categories, sessions
+from shelf import cancellation, categories, download, sessions
 from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
-from shelf.library import IST, LibraryRepository
-from shelf.models import Resource, User
-from shelf.naming import filename_for
+from shelf.filters import in_india, label, linked
+from shelf.headers import dress
+from shelf.library import IST, LibraryRepository, Matches
+from shelf.models import User
 from shelf.razorpay import RazorpayDep, RazorpayError
-from shelf.storage import StorageError, StoreDep
+from shelf.storage import OutOfRange, StorageError, StoreDep
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,11 @@ entry = APIRouter(tags=["files"])
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["asset"] = asset
+templates.env.filters["label"] = label
+templates.env.filters["linked"] = linked
+templates.env.filters["in_india"] = in_india
+# Search results mix shelves, so each row is coloured by its own.
+templates.env.filters["shelf_of"] = categories.normalise
 
 #: Files in "Just landed" before it stops being a summary.
 LANDED = 5
@@ -56,13 +62,17 @@ WEEK = 7
 #: without the length itself being the problem.
 SEARCH_LIMIT = 60
 
-#: Rendered inline instead of downloaded. Everything else is handed over as a
-#: file, because guessing wrong means a browser rendering a PDF as text.
-INLINE_TYPES = ("image/", "application/pdf", "text/plain")
-
 
 class NotSignedIn(Exception):
     """Raised by the dependency; the app turns it into the sign-in page."""
+
+
+class SubscriptionEnded(Exception):
+    """Signed in, and past grace. The app turns it into a page about renewing."""
+
+    def __init__(self, paid_until: datetime) -> None:
+        super().__init__("subscription ended")
+        self.paid_until = paid_until
 
 
 def current_student(request: Request, db: DbSession) -> User:
@@ -74,11 +84,16 @@ def current_student(request: Request, db: DbSession) -> User:
     felt like expiring, and the row saying they had lapsed would sit there
     being ignored.
     """
-    student = sessions.resolve(db, request.cookies.get(sessions.COOKIE), datetime.now(tz=UTC))
+    now = datetime.now(tz=UTC)
+    cookie = request.cookies.get(sessions.COOKIE)
+    student = sessions.resolve(db, cookie, now)
+    ended = sessions.lapsed(db, cookie, now) if student is None else None
+    # last_seen_at moved, and the device cap is ordered by it. An idle session went.
+    db.commit()
+    if ended is not None:
+        raise SubscriptionEnded(ended.paid_until)
     if student is None:
         raise NotSignedIn
-    # last_seen_at moved, and the device cap is ordered by it.
-    db.commit()
     return student
 
 
@@ -89,7 +104,54 @@ def _page(request: Request, name: str, **context: object) -> HTMLResponse:
     return templates.TemplateResponse(request=request, name=name, context=context)
 
 
+def _gate(
+    request: Request,
+    headline: str,
+    message: str,
+    *actions: tuple[str, str] | None,
+    hint: str = "",
+    small: tuple[str, ...] = (),
+    scene: str = "filed",
+) -> HTMLResponse:
+    """A page for when there is nothing to show: what happened, and what to do about it.
+
+    ``actions`` are (words, address), the likeliest first. ``None`` is one that cannot be
+    offered here, so a caller can list what it would like and not check.
+    """
+    return _page(
+        request,
+        "gate.html",
+        headline=headline,
+        message=message,
+        hint=hint,
+        actions=[action for action in actions if action],
+        small=small,
+        scene=scene,
+    )
+
+
+def _on_whatsapp(words: str, says: str = "") -> tuple[str, str] | None:
+    """A way to the assistant, with what to say already typed."""
+    if not settings.whatsapp_chat_url:
+        return None
+    return words, settings.whatsapp_chat_url + (f"?text={quote(says)}" if says else "")
+
+
+def _with_google(to: str = "") -> tuple[str, str]:
+    return "Continue with Google", "/auth/google" + (f"?to={to}" if to else "")
+
+
 # --- getting in ----------------------------------------------------------------
+
+
+@entry.head("/f/{token}")
+def peek() -> Response:
+    """Something looking at the address without opening it: a link preview, a virus scanner.
+
+    Answered without reading the token, so it costs the student nothing and tells whoever
+    asked nothing.
+    """
+    return HTMLResponse()
 
 
 @entry.get("/f/{token}", response_class=HTMLResponse)
@@ -103,20 +165,23 @@ def enter(request: Request, token: str, db: DbSession, to: str = "") -> Response
     ``to`` is a word the assistant adds when it knows what the student is here for. See
     ``sessions.LANDINGS``.
     """
-    session_id = sessions.activate(db, token, datetime.now(tz=UTC))
+    now = datetime.now(tz=UTC)
+    cookie = request.cookies.get(sessions.COOKIE)
+    already_in = sessions.reopens(db, cookie, token, now)
+    session_id = sessions.activate(db, token, now, replacing=cookie)
     if session_id is None:
         db.commit()  # an expired link deletes itself; keep that
+        if already_in:
+            return RedirectResponse(url=sessions.landing(to), status_code=303)
         says = "cancel my subscription" if to == "cancel" else "my files"
-        return _page(
+        return _gate(
             request,
-            "gate.html",
-            headline="That link has expired",
-            message=(
-                "Login links last a few minutes and work once, which is what "
-                "keeps an old message in your chat from being a spare key."
-            ),
-            hint=f"Ask the assistant for a new one. Just say “{says}”.",
-            whatsapp_url=settings.whatsapp_chat_url,
+            "That link has expired",
+            "Login links last a few minutes and work once, so an old message in your chat "
+            "can never be a spare key.",
+            _with_google(to if to in sessions.LANDINGS else ""),
+            _on_whatsapp("Get a new link on WhatsApp", says),
+            hint=f"To get a new one, tell the assistant “{says}”.",
         )
 
     db.commit()
@@ -169,11 +234,7 @@ def _due_rows(
     library: LibraryRepository, user_id: int, now: datetime, limit: int
 ) -> list[dict[str, object]]:
     """Upcoming deadlines as the templates show them: subject name, IST time, days away."""
-    subjects = {
-        folder.subject.id: folder.subject.name
-        for term_folder in library.terms(user_id)
-        for folder in library.subjects(user_id, term_folder.term.id)
-    }
+    subjects = library.subject_names(user_id)
     return [
         {
             "title": deadline.title,
@@ -187,6 +248,12 @@ def _due_rows(
         }
         for deadline in library.upcoming_deadlines(user_id, now, limit=limit)
     ]
+
+
+def _day(moment: datetime) -> str:
+    """3 Jan 2027: a date in a sentence, on the day it was in India, and never split over
+    two lines."""
+    return in_india(moment, "%d\N{NO-BREAK SPACE}%b\N{NO-BREAK SPACE}%Y").lstrip("0")
 
 
 def _ago(then: datetime, now: datetime) -> str:
@@ -206,11 +273,7 @@ def home(request: Request, db: DbSession, student: Student) -> HTMLResponse:
     now = datetime.now(tz=UTC)
     library = LibraryRepository(db)
     shell = _shell(request, db, student)
-    names = {
-        folder.subject.id: folder.subject.name
-        for term_folder in library.terms(student.id)
-        for folder in library.subjects(student.id, term_folder.term.id)
-    }
+    names = library.subject_names(student.id)
     upcoming = _due_rows(library, student.id, now, limit=20)
     landed = [
         {
@@ -279,6 +342,7 @@ def term_papers(request: Request, term_id: int, db: DbSession, student: Student)
             ),
             term=found,
             shelf_key=categories.QB,
+            names=library.subject_names(student.id),
             files=library.across(student.id, term_id, categories.QB),
             empty=(
                 "No question papers yet. Forward a past paper or question bank "
@@ -304,6 +368,7 @@ def _paid_period(student: User) -> dict[str, object]:
         "overdue": overdue,
         "closes": closes.astimezone(IST),
         "open_until": (closes if overdue else student.paid_until).astimezone(IST),
+        "kept_for": settings.retention_days_after_lapse,
     }
 
 
@@ -483,6 +548,7 @@ def term_admin(request: Request, term_id: int, db: DbSession, student: Student) 
             ),
             term=found,
             shelf_key=categories.INFO,
+            names=library.subject_names(student.id),
             files=library.term_admin(student.id, term_id),
             empty=(
                 "Nothing yet. Syllabus, timetables and circulars land here once "
@@ -493,11 +559,12 @@ def term_admin(request: Request, term_id: int, db: DbSession, student: Student) 
 
 
 @router.get("/misc", response_class=HTMLResponse)
-def miscellaneous(request: Request, db: DbSession, student: Student) -> HTMLResponse:
+def waiting(request: Request, db: DbSession, student: Student) -> HTMLResponse:
     """Files the assistant asked about once and was never told about.
 
     One ask per ticket is the rule in chat, so these would otherwise be
-    invisible. Here they are simply a drawer, which is what they always were.
+    invisible. Not called Miscellaneous: every term has a real subject of that
+    name, and a file on it has been filed.
     """
     return _page(
         request,
@@ -506,10 +573,11 @@ def miscellaneous(request: Request, db: DbSession, student: Student) -> HTMLResp
             request,
             db,
             student,
-            heading="Miscellaneous",
-            blurb="Sent without a subject, so they were never filed",
+            heading="Waiting for a subject",
+            blurb="Nobody has said what these are yet. Tell the assistant, and they move "
+            "to their shelf.",
             files=LibraryRepository(db).unfiled(student.id),
-            empty="Nothing unfiled. Everything you have sent found a subject.",
+            empty="Nothing is waiting. Everything you have sent found a subject.",
         ),
     )
 
@@ -524,7 +592,8 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
     """
     # One-letter words match nearly everything; two letters ("os", "cn") match whole words.
     terms = [word for word in q.split() if len(word) >= 2]
-    found = LibraryRepository(db).search(student.id, terms, limit=SEARCH_LIMIT) if terms else []
+    library = LibraryRepository(db)
+    found = library.search(student.id, terms, limit=SEARCH_LIMIT) if terms else Matches([], 0)
     return _page(
         request,
         "files.html",
@@ -534,17 +603,28 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
             student,
             heading="Search",
             searching=True,
-            blurb=f"{len(found)} match{'' if len(found) == 1 else 'es'} for “{q}”" if q else "",
-            files=found,
+            blurb=_found(found, q) if q else "",
+            files=found.files,
+            names=library.subject_names(student.id),
             query=q,
             empty=(
-                "Nothing matched. Try fewer words. Every one has to be in the "
-                "file's name, or in what you called it."
+                "Nothing matched. Try fewer words. Each one has to be in the file's name, "
+                "in what you called it, or in the subject or shelf it is on."
                 if q
                 else "Type something to search everything you have saved."
             ),
         ),
     )
+
+
+def _found(found: Matches, q: str) -> str:
+    """How many, and that these are not all of them when they are not."""
+    if found.total > len(found.files):
+        return (
+            f"Showing the newest {len(found.files)} of {found.total} matches for “{q}”. "
+            "Another word narrows it down."
+        )
+    return f"{found.total} match{'' if found.total == 1 else 'es'} for “{q}”"
 
 
 @router.get("/deadlines", response_class=HTMLResponse)
@@ -568,6 +648,10 @@ def open_file(
     erasure had removed every row that mentioned it. Proxying keeps the same
     check on every byte handed over, and R2's egress to us is free, so what it
     costs is one request's worth of the site's own bandwidth.
+
+    The checks finish before the first byte leaves, and so does this request's hold on
+    the database. A 100 MB file on college wifi takes minutes, and fifteen students
+    doing that would otherwise be every connection there is.
     """
     found = LibraryRepository(db).resource(student.id, resource_id)
     if found is None:
@@ -576,36 +660,22 @@ def open_file(
     if not found.storage_ref:
         return _page(request, "note.html", **_shell(request, db, student, note=found))
 
+    db.commit()
     try:
-        payload = store.get(found.storage_ref)
+        opened = store.open(found.storage_ref, download.part_asked_for(request, found))
+    except OutOfRange as past:
+        return download.out_of_range(past.size)
     except StorageError:
         logger.exception("could not read a stored object for the website")
-        return _page(
+        return _gate(
             request,
-            "gate.html",
-            headline="That file wouldn't open",
-            message="It is still listed, but the copy behind it could not be read.",
-            hint="Ask the assistant for it. It may still be able to send it.",
-            whatsapp_url=settings.whatsapp_chat_url,
+            "That file wouldn't open",
+            "It is still listed, but the copy behind it could not be read just now. Try it "
+            "again in a minute, or ask the assistant to send it.",
+            ("Back to your files", "/files"),
+            _on_whatsapp("Ask on WhatsApp"),
         )
-
-    name = filename_for(found)
-    mime = found.mime_type or "application/octet-stream"
-    inline = any(mime.startswith(kind) for kind in INLINE_TYPES)
-    return Response(
-        content=payload,
-        media_type=mime,
-        headers={
-            # RFC 5987: the plain filename= is ASCII-only and a student's own
-            # words are routinely not, so both forms go out.
-            "Content-Disposition": (
-                f"{'inline' if inline else 'attachment'}; "
-                f'filename="{name.encode("ascii", "ignore").decode() or "file"}"; '
-                f"filename*=UTF-8''{quote(name)}"
-            ),
-            "Cache-Control": "private, max-age=0, no-store",
-        },
-    )
+    return download.send(found, opened)
 
 
 def _missing(request: Request, db: DbSession, student: User) -> HTMLResponse:
@@ -614,66 +684,93 @@ def _missing(request: Request, db: DbSession, student: User) -> HTMLResponse:
     Telling the two apart would confirm that somebody else's file exists, which
     is the only thing an id in a URL could otherwise be used to learn.
     """
-    return _page(
+    return _gate(
         request,
-        "gate.html",
-        headline="Not found",
-        message="That isn't one of yours, or it isn't here any more.",
-        hint="",
-        whatsapp_url=settings.whatsapp_chat_url,
-        back=True,
+        "Not found",
+        "That isn't one of yours, or it isn't here any more.",
+        ("Back to your files", "/files"),
+        scene="found",
     )
 
 
-def label(resource: Resource) -> str:
-    """What the student called it, falling back to what it was called.
+def broken(request: Request, _: Exception) -> Response:
+    """A bug of ours, said in words. What went wrong goes to the log and never to the page.
 
-    Chat shows both on one line because a WhatsApp reply has one line to spend.
-    A page has two, so the caption leads and the filename drops to the detail
-    line -- on a phone the combined form was truncated mid-filename, which hid
-    the half that identifies an uncaptioned forward.
+    Dressed by hand: this answer is made outside the middleware that dresses the rest.
     """
-    return resource.title or resource.filename or "Untitled"
-
-
-templates.env.filters["label"] = label
-# Search results mix shelves, so each row is coloured by its own.
-templates.env.filters["shelf_of"] = categories.normalise
+    page = _gate(
+        request,
+        "That's on us",
+        "Something broke at our end. Nothing you saved is lost. Try again in a minute.",
+        ("Back to the start", "/"),
+    )
+    page.status_code = 500
+    dress(request.url.path, page.headers)
+    return page
 
 
 def not_signed_in(request: Request, _: Exception) -> Response:
     """The sign-in page, which is not a form.
 
-    There is nothing to type. The only thing anyone can prove about a ``users``
-    row is possession of the phone it names, so the way in is to ask in the
-    chat that already proves it. A number field here would prove nothing and
+    Google first, because that is the account they signed up with and it works on any
+    browser. The assistant second, for somebody who would rather not, or whose row is
+    older than Google sign-in: a message from the phone the row names is the other thing
+    that proves who they are. There is no number to type. It would prove nothing, and
     would teach students to type their number into pages that ask.
     """
     if request.url.path == sessions.LANDINGS["cancel"]:
         # Somebody trying to stop paying. Both ways in bring them straight back here.
-        return _page(
+        email = settings.support_email
+        return _gate(
             request,
-            "gate.html",
-            headline="Sign in to cancel",
-            message=(
-                "Signing in is how we know the subscription is yours. A page that only asked "
-                "for a number could cancel a stranger's."
-            ),
-            hint="",
-            google_to="cancel",
-            whatsapp_url=settings.whatsapp_chat_url,
-            whatsapp_says="cancel my subscription",
-            support_email=settings.support_email,
+            "Sign in to cancel",
+            "Signing in is how we know the subscription is yours. A page that only asked "
+            "for a number could cancel a stranger's.",
+            _with_google("cancel"),
+            _on_whatsapp("Get a link on WhatsApp", "cancel my subscription"),
+            small=(
+                f"Can't do either? Email {email} with your number, and we cancel it by hand "
+                "the same working day.",
+            )
+            if email
+            else (),
         )
-    return _page(
+    return _gate(
         request,
-        "gate.html",
-        headline="Ask the assistant for your link",
-        message=(
-            "Your files are opened with a one-time link the assistant sends you "
-            "on WhatsApp. There is no password here, because the only thing "
-            "worth proving is that you have your phone."
-        ),
-        hint="Message the assistant and say “my files”.",
-        whatsapp_url=settings.whatsapp_chat_url,
+        "Sign in to open your shelf",
+        "Use the Google account you signed up with. Or ask the assistant on WhatsApp for a "
+        "link: it opens your files in one tap, and works once.",
+        _with_google(),
+        _on_whatsapp("Get a link on WhatsApp", "my files"),
+    )
+
+
+def subscription_ended(request: Request, over: Exception) -> Response:
+    """Signed in, known, and not paid up. What happened, what is kept, and the way back.
+
+    Not the sign-in page: they are signed in. And not "ask the assistant for a link",
+    because the assistant will not give a lapsed student one.
+    """
+    if not isinstance(over, SubscriptionEnded):  # pragma: no cover - only registered for it
+        raise over
+    kept = settings.retention_days_after_lapse
+    until = over.paid_until + timedelta(days=kept)
+    if until > datetime.now(tz=UTC):
+        still = f"until {_day(until)}, then deleted for good"
+    else:
+        still = f"for {kept} days. That time is up, so it can be deleted any day now"
+    email = settings.support_email
+    return _gate(
+        request,
+        f"Your subscription ended on {_day(over.paid_until)}",
+        f"Everything you saved is still here. Your files, notes and deadlines are kept {still}.",
+        ("Renew", "/renew"),
+        hint="Renew and it all opens again, just as you left it.",
+        small=(
+            f"Still being charged? Email {email} with your number, and we stop it the same "
+            "working day.",
+            f"Want a copy of your files, or want them deleted now? Email {email} and ask.",
+        )
+        if email
+        else (),
     )

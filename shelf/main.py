@@ -29,13 +29,25 @@ from shelf.assets import STATIC, BrandStatic
 from shelf.auth import router as auth_router
 from shelf.config import settings
 from shelf.db import DbSession
+from shelf.fair_play import router as fair_play_router
+from shelf.headers import SecurityHeaders
 from shelf.logging_config import configure_logging
-from shelf.router import NotSignedIn, entry, not_signed_in
+from shelf.observability import configure_error_tracking
+from shelf.router import (
+    NotSignedIn,
+    SubscriptionEnded,
+    broken,
+    entry,
+    not_signed_in,
+    subscription_ended,
+)
 from shelf.router import router as files_router
 from shelf.site import not_found
 from shelf.site import router as site_router
 
 configure_logging()
+# Before the app exists: it hooks into the framework as the app is built.
+configure_error_tracking()
 
 # Refuses to start a production site whose policy pages would name nobody.
 legal.check()
@@ -63,6 +75,8 @@ app.add_middleware(
     same_site="lax",
     https_only=settings.app_env == "prod",
 )
+# Added last, so it is outermost and sees every response the others made.
+app.add_middleware(SecurityHeaders)
 
 # The brand's fonts, icons and pictures. Mounted rather than inlined: a data URI
 # is paid for on every page load, and these are cached for a year instead.
@@ -77,10 +91,13 @@ def favicon() -> FileResponse:
 
 app.include_router(auth_router)
 app.include_router(site_router)
+app.include_router(fair_play_router)
 app.include_router(files_router)
 app.include_router(entry)
 app.add_exception_handler(NotSignedIn, not_signed_in)
+app.add_exception_handler(SubscriptionEnded, subscription_ended)
 app.add_exception_handler(404, not_found)
+app.add_exception_handler(Exception, broken)
 logger.info("shelf starting")
 
 

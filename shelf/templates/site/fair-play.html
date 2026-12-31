@@ -1,0 +1,48 @@
+{% extends "site/legal.html" %}
+{% set kicker = "Self-check, repeated every year" %}
+{% block title %}Fair play{% endblock %}
+{% block heading %}Fair play{% endblock %}
+{% block dated %}Last checked on {{ d.checked_on }}.{% endblock %}
+{% block document %}
+
+<section>
+  <h2>What this is</h2>
+  <p>India's Guidelines for Prevention and Regulation of Dark Patterns, 2023 name
+    thirteen tricks that websites play on the people who use them. The Consumer
+    Protection (E-Commerce) Rules, 2020, as amended in 2026, ask everyone who sells
+    online to check themselves against that list every year and to show a
+    certificate of it. This is ours.</p>
+  <div class="callout">
+    <p style="font:500 15px/1.4 var(--mono)">Certificate of compliance</p>
+    <p><strong>{{ d.entity }} checked SHELF against all thirteen on
+      {{ d.checked_on }}, and declares that it uses none of them.</strong> That
+      covers this website, signing up, paying, cancelling, and the assistant on
+      WhatsApp.</p>
+  </div>
+  <p>This is our own check and our own word. No lawyer, auditor or government body
+    has reviewed it. We do it again every year, and whenever we change how you sign
+    up, pay or cancel.</p>
+</section>
+
+<section>
+  <h2>The thirteen, one by one</h2>
+  <div class="wrapper">
+  <table class="datatable stacks" style="--last:'SHELF: '">
+    <thead><tr><th>The trick</th><th>What it means</th><th>What SHELF does</th></tr></thead>
+    <tbody>
+      {% for trick in tricks %}
+      <tr><td>{{ trick.name }}</td><td>{{ trick.what }}</td><td>{{ trick.ours }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>If one of these is not true</h2>
+  <p>Tell us, and we will fix it: {{ d.grievance_officer }},
+    <strong>{{ d.grievance_email }}</strong>. You can also complain to the
+    National Consumer Helpline on <strong>1915</strong>, or to the Central Consumer
+    Protection Authority.</p>
+</section>
+{% endblock %}

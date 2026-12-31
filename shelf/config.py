@@ -11,16 +11,19 @@ they are shared because the data is shared -- which is the whole premise of
 splitting this out rather than duplicating a store.
 """
 
-from typing import Literal
+from typing import Literal, Self
 
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from shelf.phone import InvalidPhoneNumber, is_valid, normalise
 
 _BARE_POSTGRES_SCHEMES = ("postgresql://", "postgres://")
 _DRIVER_SCHEME = "postgresql+psycopg://"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", str_strip_whitespace=True)
 
     # The same database the assistant writes. SHELF only ever reads it.
     database_url: str
@@ -47,6 +50,10 @@ class Settings(BaseSettings):
     # Days past paid_until still served. Must match the assistant's GRACE_DAYS,
     # or a student in grace is answered in chat and locked out of their files.
     grace_days: int = 3
+    # Days everything is kept after paid_until, then deleted by the assistant's sweep.
+    # Printed on every page that says what happens to a file, so it must match the
+    # assistant's RETENTION_DAYS_AFTER_LAPSE. Change both or neither.
+    retention_days_after_lapse: int = 90
 
     # This site's own public origin, e.g. https://shelf.example. Used to build
     # the Google redirect URI, which Google compares against a registered list
@@ -69,8 +76,10 @@ class Settings(BaseSettings):
     verified_phone_days: int = 30
 
     # Where the assistant lives: the dialable number students message, used for
-    # the sign-up deep link and the "ask for a new link" dead ends. Digits only,
-    # 91XXXXXXXXXX -- the same shape ck_users_ph_no_digits enforces on the row.
+    # the sign-up deep link and the "ask for a new link" dead ends. Kept as
+    # 91XXXXXXXXXX -- the same shape ck_users_ph_no_digits enforces on the row --
+    # whatever way it was typed. The address to open that chat follows from it, and
+    # is only ever set by hand to send students somewhere else.
     whatsapp_chat_url: str = ""
     whatsapp_display_number: str = ""
 
@@ -97,6 +106,19 @@ class Settings(BaseSettings):
     # Changed whenever a policy changes in substance. Students are told what
     # changed, and when, rather than being asked to diff two pages.
     policy_effective_date: str = ""   # YYYY-MM-DD
+    # Who else holds students' data, and where. Settings and not words in the page, because
+    # all three are chosen by whoever deploys, and a page naming last year's company is a
+    # disclosure that is not true. The country as a reader would say it: "Singapore",
+    # "the United States".
+    hosting_company: str = ""         # runs this website and the assistant
+    hosting_country: str = ""
+    database_company: str = ""        # runs the Postgres both of them use
+    database_country: str = ""
+    ai_company: str = ""              # reads students' messages to work out what they want
+    ai_country: str = ""
+    # The day a person last read /fair-play against the live site and found it true. The
+    # 2026 e-commerce rules ask for this every year. Setting it is the signature.
+    fair_play_checked_on: str = ""    # YYYY-MM-DD
     # Days to answer a rights request. DPDP does not fix a number; saying one
     # and meeting it is the point.
     rights_response_days: int = 30
@@ -118,12 +140,35 @@ class Settings(BaseSettings):
     # is asked to subscribe again; a bank may refuse a very long one.
     subscription_months: int = 12
 
+    # --- error tracking -------------------------------------------------
+    # Empty turns it off. What is and is not sent is decided in shelf/observability.py.
+    sentry_dsn: str = ""
+    # Which build is running, so an error can be tied to a deploy. Render sets the second.
+    release: str = Field("", validation_alias=AliasChoices("release", "render_git_commit"))
+
     r2_account_id: str = ""
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""
     r2_bucket_name: str = ""
     # Dev only, and ignored in prod: with no R2, files are read from this folder.
     local_store_dir: str = ""
+
+    @field_validator("whatsapp_display_number")
+    @classmethod
+    def _as_dialled(cls, value: str) -> str:
+        """"+91 93806 51594", pasted the way a phone shows it, is the same number."""
+        if not value or value.startswith("#"):
+            return value
+        try:
+            return normalise(value)
+        except InvalidPhoneNumber:
+            return value  # as typed, for preflight to refuse by name
+
+    @model_validator(mode="after")
+    def _chat_from_number(self) -> Self:
+        if not self.whatsapp_chat_url and is_valid(self.whatsapp_display_number):
+            self.whatsapp_chat_url = f"https://wa.me/{self.whatsapp_display_number}"
+        return self
 
     @property
     def is_prod(self) -> bool:

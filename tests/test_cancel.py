@@ -6,6 +6,7 @@ is not**: the student stops watching their bank statement and the payments carry
 """
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -23,6 +24,7 @@ from shelf.library import IST
 from shelf.models import Cancellation, User
 from shelf.razorpay import FakeRazorpay, HttpRazorpay, RazorpayError, Refused, get_razorpay
 from tests.conftest import issue_link, make_student, sign_in
+from tests.test_preflight import FILLED
 
 ACCOUNT = "/files/account"
 CANCEL = "/files/account/cancel"
@@ -289,11 +291,8 @@ class TestWithoutTheKeys:
     ) -> None:
         """It has to be up before Razorpay approves the account the keys come from."""
         monkeypatch.setattr(preflight.logger.parent, "propagate", True)
-        config = Settings(
-            database_url="postgresql+psycopg://u:p@localhost/db", app_env="prod",
-            session_secret="s", google_client_id="c", google_client_secret="s",
-            site_url="https://shelf.example", razorpay_key_id="", razorpay_key_secret="",
-        )
+        unkeyed = {**FILLED, "app_env": "prod", "razorpay_key_id": "", "razorpay_key_secret": ""}
+        config = Settings(**unkeyed)  # type: ignore[arg-type]
 
         preflight.check(config)
 
@@ -315,8 +314,11 @@ class TestGettingThere:
         self, web: TestClient, db_session: Session
     ) -> None:
         """Told to say "my files", somebody trying to stop paying ends up in their library."""
-        assert "say “cancel my subscription”" in web.get("/f/spent?to=cancel").text
-        assert "say “my files”" in web.get("/f/spent").text
+        cancelling, browsing = (web.get(f"/f/spent{to}").text for to in ("?to=cancel", ""))
+        assert "tell the assistant “cancel my subscription”" in cancelling
+        assert 'href="/auth/google?to=cancel"' in cancelling
+        assert "tell the assistant “my files”" in browsing
+        assert 'href="/auth/google"' in browsing
 
     @pytest.mark.parametrize(
         "word", ["", "other", "https://evil.example", "//evil.example", "/files/terms", "CANCEL"]
@@ -379,8 +381,8 @@ class TestGettingThere:
         assert sessions.landing(word) == page
 
     def test_every_landing_is_a_page_of_ours(self) -> None:
-        pages = sessions.LANDINGS.values()
-        assert all(page.startswith("/") and "//" not in page for page in pages)
+        """A second slash would be somebody else's site: ``//evil.example``."""
+        assert all(re.fullmatch(r"(/[a-z]+)+", page) for page in sessions.LANDINGS.values())
 
 
 class TestTheRealClient:

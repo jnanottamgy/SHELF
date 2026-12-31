@@ -10,11 +10,16 @@ So the test that matters here is not that the pages render. It is that a
 production process **refuses to start** while any of them would.
 """
 
+import re
+from datetime import UTC, datetime, timedelta
+from html import unescape
+
 import pytest
 from fastapi.testclient import TestClient
 
 from shelf import legal
 from shelf.config import Settings
+from shelf.fair_play import TRICKS
 from shelf.google import FakeGoogle
 from tests.conftest import sign_in_with_google
 
@@ -31,11 +36,23 @@ _FILLED = {
     "grievance_email": "privacy@example.in",
     "jurisdiction_city": "Bengaluru",
     "policy_effective_date": "2026-10-01",
+    "hosting_company": "Hostwell",
+    "hosting_country": "Singapore",
+    "database_company": "Tablekeeper",
+    "database_country": "Germany",
+    "ai_company": "Thinkery",
+    "ai_country": "the United States",
+    "fair_play_checked_on": "2026-12-01",
 }
 
 
 def _settings(**overrides: object) -> Settings:
     return Settings(**{**_FILLED, **overrides})  # type: ignore[arg-type]
+
+
+def _words(page: str) -> str:
+    """The page as it is read: no tags, and a sentence whole however it was wrapped."""
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", page)).split()).replace(" ,", ",")
 
 
 class TestTheRefusalToShipHalfFinished:
@@ -66,35 +83,92 @@ class TestTheRefusalToShipHalfFinished:
     def test_a_blank_renders_as_a_bracket_not_as_nothing(self) -> None:
         """A sentence that silently loses its subject reads as a typo; a
         bracket reads as a task."""
-        rendered = legal.details(_settings(app_env="dev", jurisdiction_city=""))
+        rendered = legal.details(_settings(app_env="dev", jurisdiction_city="", ai_company=""))
         assert rendered.jurisdiction.startswith("[")
+        assert rendered.ai_company.startswith("[THE AI COMPANY")
+
+    @pytest.mark.parametrize("field", legal.DATES)
+    @pytest.mark.parametrize("value", ["soon", "01-01-2027", "2027-02-30"])
+    def test_a_day_that_is_not_one_stops_production(self, field: str, value: str) -> None:
+        with pytest.raises(legal.IncompletePolicies):
+            legal.check(_settings(**{field: value}))
+
+    def test_nobody_has_checked_anything_on_a_day_that_has_not_come(self) -> None:
+        """/fair-play says "we checked on this day". A date in the future is a false statement."""
+        next_month = (datetime.now(tz=UTC) + timedelta(days=30)).date().isoformat()
+        with pytest.raises(legal.IncompletePolicies):
+            legal.check(_settings(fair_play_checked_on=next_month))
+        legal.check(_settings(policy_effective_date=next_month))  # a policy may start later
+
+    def test_a_check_over_a_year_old_is_said_and_does_not_stop_the_site(
+        self, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(legal.logger.parent, "propagate", True)
+        long_ago = (datetime.now(tz=UTC) - timedelta(days=400)).date().isoformat()
+        legal.check(_settings(fair_play_checked_on=long_ago))
+        assert "FAIR_PLAY_CHECKED_ON is over a year old" in caplog.text
+
+
+@pytest.fixture
+def filled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pages as a live site prints them."""
+    from shelf.config import settings
+
+    for name in legal.REQUIRED:
+        monkeypatch.setattr(settings, name, _FILLED[name])
 
 
 class TestThePagesThemselves:
-    PAGES = ("/terms", "/privacy", "/refunds", "/cancel", "/contact")
+    PAGES = ("/terms", "/privacy", "/refunds", "/cancel", "/contact", "/fair-play")
 
     @pytest.mark.parametrize("path", PAGES)
     def test_it_renders(self, web: TestClient, path: str) -> None:
         assert web.get(path).status_code == 200
 
     @pytest.mark.parametrize("path", PAGES)
-    def test_it_is_reachable_from_every_page(self, web: TestClient, path: str) -> None:
+    def test_it_is_reachable(self, web: TestClient, path: str) -> None:
         """A policy nobody can find is a policy that does not exist, and the
         aggregator's check looks for the link, not the URL."""
-        assert f'href="{path}"' in web.get("/").text
+        assert f'href="{path}"' in web.get("/contact").text
+        if path != "/fair-play":  # the front page's footer is where the other five are
+            assert f'href="{path}"' in web.get("/").text
 
     @pytest.mark.parametrize("path", PAGES)
     def test_it_says_who_is_responsible(
-        self, web: TestClient, path: str, monkeypatch: pytest.MonkeyPatch
+        self, web: TestClient, path: str, filled: None
     ) -> None:
-        from shelf.config import settings
-
-        monkeypatch.setattr(settings, "legal_entity", "Example Labs")
-        monkeypatch.setattr(settings, "grievance_officer", "A. Example")
         page = web.get(path).text
-
         assert "Example Labs" in page
         assert "A. Example" in page  # the named human both DPDP and the e-commerce rules want
+
+    @pytest.mark.parametrize("path", PAGES)
+    def test_a_finished_one_has_no_blank_left_in_it(
+        self, web: TestClient, path: str, filled: None
+    ) -> None:
+        page = web.get(path).text
+        assert re.findall(r"\[[A-Z][A-Z' ]+\]", page) == []
+        assert "Not finished" not in page
+        dated = "Last checked on 1 December" if path == "/fair-play" else "In effect from 1 October"
+        assert f"{dated} 2026" in page
+
+    @pytest.mark.parametrize("path", [*PAGES, "/files", "/f/spent", "/files/account/cancel"])
+    def test_nothing_a_student_reads_has_a_long_dash_in_it(
+        self, web: TestClient, path: str, filled: None
+    ) -> None:
+        assert "—" not in web.get(path).text
+
+    @pytest.mark.parametrize("path", ["/terms", "/privacy", "/refunds", "/cancel"])
+    def test_how_long_things_are_kept_is_said_once_for_all_of_them(
+        self, web: TestClient, path: str, filled: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Six pages say it. They cannot each say their own number."""
+        from shelf.config import settings
+
+        assert "90 days" in _words(web.get(path).text)
+        monkeypatch.setattr(settings, "retention_days_after_lapse", 45)
+        page = _words(web.get(path).text)
+        assert "45 days" in page
+        assert "90 days" not in page
 
     def test_an_unfinished_page_says_so_on_its_face(
         self, web: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -104,20 +178,6 @@ class TestThePagesThemselves:
 
         monkeypatch.setattr(settings, "grievance_officer", "")
         assert "Not finished" in web.get("/privacy").text
-
-    def test_the_privacy_page_names_every_processor(self, web: TestClient) -> None:
-        """"We may share data with service providers" is not a disclosure."""
-        page = web.get("/privacy").text
-        for processor in ("Meta", "Razorpay", "Cloudflare", "Render"):
-            assert processor in page
-
-    def test_the_privacy_page_admits_what_is_unresolved(self, web: TestClient) -> None:
-        """The LLM provider is the most significant disclosure on the page and
-        cannot be written until it is chosen -- including whether a student's
-        text leaves India. Silence there would be the dishonest option."""
-        page = web.get("/privacy").text
-        assert "LLM PROVIDER" in page
-        assert "under 18" in page.lower()
 
     def test_the_refunds_page_states_a_timeline(self, web: TestClient) -> None:
         """What a payment aggregator's activation check is actually looking for."""
@@ -136,6 +196,82 @@ class TestThePagesThemselves:
         body = web.get("/robots.txt").text
         assert "Disallow: /files" in body
         assert "Disallow: /f/" in body  # sign-up links carry a one-time token
+
+
+class TestThePrivacyPageIsTrue:
+    """Each of these was false on the page before sign-in with Google, photos and the choice
+    of companies caught up with it."""
+
+    @pytest.fixture
+    def page(self, web: TestClient, filled: None) -> str:
+        return _words(web.get("/privacy").text)
+
+    def test_it_names_every_company_and_where(self, page: str) -> None:
+        """"We may share data with service providers" is not a disclosure."""
+        for company in (
+            "Meta", "Google", "Razorpay", "Cloudflare R2", "Sentry",
+            "Hostwell", "Tablekeeper", "Thinkery",
+        ):
+            assert company in page
+        assert (
+            "run in Singapore, the database is in Germany, and the AI works in the United States"
+            in page
+        )
+
+    def test_it_says_what_google_gives_us(self, page: str) -> None:
+        """It said "your name, email: we never ask for any of them"."""
+        assert "Your Google email address and account ID" in page
+        assert "Your name and picture, from Google" in page
+        assert "never put in our database" in page
+
+    def test_it_says_photos_are_shown_to_the_ai_and_files_are_not(self, page: str) -> None:
+        """It said "Not your files", and a photo is one."""
+        shown, _, hidden = page.partition("It is not shown")
+        assert "photos you send in the chat" in shown
+        assert "what is inside your PDFs" in hidden
+
+    def test_it_says_we_keep_when_they_agreed_and_when_they_cancelled(self, page: str) -> None:
+        assert "When you accepted our terms and this policy, and which version" in page
+        assert "when you cancelled" in page
+
+    def test_it_does_not_say_the_log_has_no_number_in_it(self, page: str) -> None:
+        """WhatsApp's message ids are in the assistant's log, and the number is in them."""
+        assert "WhatsApp builds your number into it" in page
+
+    def test_it_does_not_claim_to_check_an_age(self, page: str) -> None:
+        assert "under 18" in page
+        assert "we have no way to check it" in page
+
+
+class TestTheContactPage:
+    def test_a_person_comes_first_and_the_assistant_only_for_what_it_can_do(
+        self, web: TestClient, filled: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """It sent somebody asking for a refund to a chat that cannot give one."""
+        from shelf.config import settings
+
+        monkeypatch.setattr(settings, "whatsapp_display_number", "919999999999")
+        page = web.get("/contact").text
+        email = page.index('href="mailto:hello@example.in"')
+        phone = page.index('href="tel:+918040000000"')
+        assistant = page.index("https://wa.me/919999999999")
+        assert email < phone < assistant
+        assert "It cannot see payments, give a refund or delete your account" in _words(page)
+
+
+class TestFairPlay:
+    def test_all_thirteen_are_answered(self, web: TestClient, filled: None) -> None:
+        page = _words(web.get("/fair-play").text)
+        assert len(TRICKS) == 13
+        for trick in TRICKS:
+            assert trick.name in page
+
+    def test_it_is_dated_signed_and_claims_nobody_elses_word(
+        self, web: TestClient, filled: None
+    ) -> None:
+        page = _words(web.get("/fair-play").text)
+        assert "Example Labs checked SHELF against all thirteen on 1 December 2026" in page
+        assert "No lawyer, auditor or government body has reviewed it" in page
 
 
 class TestTheClaimThrottle:

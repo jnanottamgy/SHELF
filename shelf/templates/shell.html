@@ -10,7 +10,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="referrer" content="same-origin">
 <title>{% block title %}Your files{% endblock %} · SHELF</title>
 {% include "brand/_head.html" %}
 <style>
@@ -89,6 +88,7 @@
   .ftype.qb{--shelf-plate:var(--qb)} .ftype.info{--shelf-plate:var(--info)}
   .fname{min-width:0;flex:1}
   .fname .t{display:block;font-weight:600;font-size:17px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fname .d b{font-weight:600;color:var(--ink-2)}
   .fname .d{display:block;font-size:14.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   ul.files .go{flex:none;width:22px;height:22px;opacity:.45;transform:translateX(-4px);transition:opacity .15s,transform .2s var(--ease)}
   .due{display:flex;align-items:center;gap:14px;padding:14px 18px}
@@ -102,6 +102,7 @@
   .empty img{width:min(300px,80%);height:auto}
   .empty p{margin:0;max-width:44ch}
   .note{background:var(--card);padding:clamp(20px,3vw,34px);white-space:pre-wrap;line-height:1.7;font-size:17.5px;overflow-wrap:anywhere}
+  .note a{color:var(--light);text-underline-offset:4px}
   .nomatch{color:var(--muted);margin:6px 2px}
 
   .pagefind{position:relative;margin:0 0 26px;max-width:640px}

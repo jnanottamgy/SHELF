@@ -5,26 +5,32 @@
 {% block document %}
 
 <section>
-  <h2>For anything about your account</h2>
-  <p>Message the assistant on WhatsApp. It is the fastest route, and it already
-    knows which account you are.</p>
-  {% if whatsapp_url %}
-  <p><a class="btn" href="{{ whatsapp_url }}"
-        style="margin:6px 0 4px">Open WhatsApp</a></p>
-  {% endif %}
+  <h2>Write or call</h2>
+  <p>A person answers both.</p>
+  <dl class="pairs">
+    <dt>Email</dt>
+    <dd><a href="mailto:{{ d.support_email }}">{{ d.support_email }}</a><br>
+      Billing, refunds, cancelling, anything that is not working</dd>
+    <dt>Phone</dt>
+    <dd><a href="tel:{{ d.support_phone|replace(' ', '') }}">{{ d.support_phone }}</a></dd>
+    <dt>Privacy</dt>
+    <dd><a href="mailto:{{ d.grievance_email }}">{{ d.grievance_email }}</a><br>
+      A copy of your data, a correction, deletion</dd>
+  </dl>
+  <p class="hint">Say which number your subscription is on, so we can find you
+    without asking you to prove it twice.</p>
 </section>
 
 <section>
-  <h2>By email</h2>
-  <div class="pairs" style="display:grid">
-    <dl class="pairs">
-      <dt>Support</dt><dd>{{ d.support_email }} — billing, refunds, anything not working</dd>
-      <dt>Privacy</dt><dd>{{ d.grievance_email }} — a copy of your data, corrections, deletion</dd>
-      <dt>Phone</dt><dd>{{ d.support_phone }}</dd>
-    </dl>
-  </div>
-  <p class="hint">Mention the number your subscription is on, so we can find you
-    without asking you to prove it twice.</p>
+  <h2>Ask the assistant</h2>
+  <p>For your own files it is quicker than we are, and it already knows who you
+    are. It can find, move or rename a file, change a deadline or a reminder, and
+    send you the link to your shelf or to the page where you cancel.</p>
+  <p>It cannot see payments, give a refund or delete your account. For those,
+    write to us.</p>
+  {% if whatsapp_url %}
+  <p><a class="btn" href="{{ whatsapp_url }}" style="margin:6px 0 4px">Open WhatsApp</a></p>
+  {% endif %}
 </section>
 
 <section>
@@ -49,7 +55,7 @@
     Consumer Protection (E-Commerce) Rules, 2020.</p>
   <dl class="pairs">
     <dt>Name</dt><dd>{{ d.grievance_officer }}</dd>
-    <dt>Email</dt><dd>{{ d.grievance_email }}</dd>
+    <dt>Email</dt><dd><a href="mailto:{{ d.grievance_email }}">{{ d.grievance_email }}</a></dd>
     <dt>Address</dt><dd>{{ d.address }}</dd>
   </dl>
   <p>If we do not resolve a data matter to your satisfaction, you may complain

@@ -8,7 +8,7 @@
   <div class="legal-head">
     <h1>{% block heading %}{% endblock %}</h1>
     <p class="effective">
-      {{ kicker }}. In effect from {{ d.effective_date }}.
+      {{ kicker }}. {% block dated %}In effect from {{ d.effective_on }}.{% endblock %}
       Operated by {{ d.entity }} ({{ d.entity_type }}), India.
     </p>
   </div>
@@ -33,8 +33,10 @@
       <dt>Grievance Officer</dt><dd>{{ d.grievance_officer }} · {{ d.grievance_email }}</dd>
       {% if d.is_gst_registered %}<dt>GSTIN</dt><dd>{{ d.gst_number }}</dd>{% endif %}
     </dl>
-    <p class="hint">Write from your registered number's email or mention the
+    <p class="hint">Write from the email address you signed up with, or mention your
       number, so we can find your account without asking you to prove it twice.</p>
+    <p class="hint">How we sell and how you leave, checked against India's rules on
+      tricks in websites: <a href="/fair-play" style="white-space:nowrap">Fair play</a>.</p>
   </div>
 </article>
 </main>
@@ -74,6 +76,17 @@
   .datatable td{padding:14px 18px 14px 0;border-bottom:1px solid var(--rule);vertical-align:top;color:var(--quiet);font-size:16px;line-height:1.55}
   .datatable td:first-child{color:var(--fg);font-weight:600;min-width:9.5em}
   .wrapper{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  /* On a phone three columns of sentences are three columns of single words. Each row
+     becomes a paragraph instead, and --last is what its last column was headed. */
+  @media (max-width:640px){
+    .datatable.stacks thead{display:none}
+    .datatable.stacks,.datatable.stacks tbody,.datatable.stacks tr,.datatable.stacks td{display:block}
+    .datatable.stacks tr{padding:16px 0;border-bottom:1px solid var(--rule)}
+    .datatable.stacks td{padding:0;border:0}
+    .datatable.stacks td:first-child{font-size:17px;margin-bottom:3px}
+    .datatable.stacks td:last-child{margin-top:7px;color:var(--fg)}
+    .datatable.stacks td:last-child::before{content:var(--last);color:var(--faint)}
+  }
 
   .callout{background:var(--sky);padding:20px 24px;margin:4px 0 18px}
   .callout p{color:var(--fg)}

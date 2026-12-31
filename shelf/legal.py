@@ -20,6 +20,7 @@ contact page.
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 
 from shelf.config import Settings, settings
 
@@ -42,7 +43,20 @@ REQUIRED: dict[str, str] = {
     "grievance_email": "where grievances go, if not the support mailbox",
     "jurisdiction_city": "the city whose courts the terms name",
     "policy_effective_date": "YYYY-MM-DD, changed when a policy changes",
+    "hosting_company": "the company that runs the website and the assistant",
+    "hosting_country": "the country the website and the assistant run in",
+    "database_company": "the company that runs the database",
+    "database_country": "the country the database is in",
+    "ai_company": "the AI company that reads students' messages",
+    "ai_country": "the country the AI company works from",
+    "fair_play_checked_on": "YYYY-MM-DD, the day somebody last checked /fair-play is true",
 }
+
+#: Printed as a day, so each has to be one.
+DATES = ("policy_effective_date", "fair_play_checked_on")
+
+#: How long one check of /fair-play stands for. The rules ask for one every year.
+CHECK_STANDS_FOR = timedelta(days=365)
 
 
 @dataclass(frozen=True)
@@ -59,19 +73,49 @@ class Details:
     jurisdiction: str
     gst_number: str
     price_includes_gst: bool
-    effective_date: str
+    effective_date: str  # as set: what a page is dated by, and nobody reads
+    effective_on: str  # the same day, in words
     rights_response_days: int
     refund_window_days: int
+    retention_days: int
+    session_days: int
+    cookie_days: int
+    hosting_company: str
+    hosting_country: str
+    database_company: str
+    database_country: str
+    ai_company: str
+    ai_country: str
+    checked_on: str
 
     @property
     def is_gst_registered(self) -> bool:
         return bool(self.gst_number)
 
 
+def _day(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _says_something(name: str, value: str) -> bool:
+    """Not blank, and where it should be a day, a day. Nobody has checked anything on one
+    that has not come yet."""
+    if name not in DATES:
+        return bool(value)
+    day = _day(value)
+    # Tomorrow here can be today where the server is.
+    tomorrow = datetime.now(tz=UTC).date() + timedelta(days=1)
+    return day is not None and (name != "fair_play_checked_on" or day <= tomorrow)
+
+
 def missing(config: Settings | None = None) -> list[str]:
-    """Which required details are still blank. Empty means the pages are whole."""
+    """Which required details are still blank or cannot be true. Empty means the pages
+    are whole."""
     config = config or settings
-    return [name for name in REQUIRED if not getattr(config, name)]
+    return [name for name in REQUIRED if not _says_something(name, getattr(config, name))]
 
 
 def details(config: Settings | None = None) -> Details:
@@ -87,6 +131,10 @@ def details(config: Settings | None = None) -> Details:
     def value(name: str) -> str:
         return str(getattr(config, name)) or f"[{REQUIRED[name].split(',')[0].upper()}]"
 
+    def day(name: str) -> str:
+        found = _day(getattr(config, name))
+        return f"{found.day} {found:%B %Y}" if found else value(name)
+
     return Details(
         entity=value("legal_entity"),
         entity_type=value("legal_entity_type"),
@@ -99,8 +147,19 @@ def details(config: Settings | None = None) -> Details:
         gst_number=config.gst_number,
         price_includes_gst=config.price_includes_gst,
         effective_date=value("policy_effective_date"),
+        effective_on=day("policy_effective_date"),
         rights_response_days=config.rights_response_days,
         refund_window_days=config.refund_window_days,
+        retention_days=config.retention_days_after_lapse,
+        session_days=config.web_session_days,
+        cookie_days=config.verified_phone_days,
+        hosting_company=value("hosting_company"),
+        hosting_country=value("hosting_country"),
+        database_company=value("database_company"),
+        database_country=value("database_country"),
+        ai_company=value("ai_company"),
+        ai_country=value("ai_country"),
+        checked_on=day("fair_play_checked_on"),
     )
 
 
@@ -112,6 +171,14 @@ def check(config: Settings | None = None) -> None:
     go -- the same reasoning as the assistant's preflight.
     """
     config = config or settings
+    checked = _day(config.fair_play_checked_on)
+    if checked and checked + CHECK_STANDS_FOR < datetime.now(tz=UTC).date():
+        # Never a refusal: a restart next winter must not take the site down over a date.
+        logger.warning(
+            "FAIR_PLAY_CHECKED_ON is over a year old: read /fair-play against the live site, "
+            "put right whatever is not true any more, and set it to the day you did"
+        )
+
     blanks = missing(config)
     if not blanks:
         return
@@ -126,7 +193,7 @@ def check(config: Settings | None = None) -> None:
         return
 
     raise IncompletePolicies(
-        "Refusing to start: the published policy pages would name nobody.\n"
+        "Refusing to start: the published policy pages would name nobody, or no real day.\n"
         f"{report}\n"
         "A policy page with brackets in it is a published admission that nobody "
         "read it, and it is the first thing a payment aggregator checks."
