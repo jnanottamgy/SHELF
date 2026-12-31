@@ -22,7 +22,7 @@
     {%- if overdue %}<b>Your files stay open until <span class="nb">{{ closes.strftime('%d %b %Y') }}</span>.</b> Your paid period ended <span class="nb">{{ paid_until.strftime('%d %b') }}</span>.
     {%- else %}<b>You keep everything until <span class="nb">{{ paid_until.strftime('%d %b %Y') }}</span>.</b> The chat, your reminders and your files. You have paid for that time.
     {%- endif %}</span></li>
-  <li>{{ icon.i("my-shelf") }}<span><b>Nothing you saved is deleted.</b> It is kept for {{ kept_for }} days after that, in case you come back.</span></li>
+  <li>{{ icon.i("my-shelf") }}<span><b>Nothing you saved is deleted now.</b> It is kept until <span class="nb">{{ kept_until.strftime('%d %b %Y') }}</span> in case you come back, and then deleted.</span></li>
 </ul>
 
 {% if by_hand %}

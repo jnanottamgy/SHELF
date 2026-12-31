@@ -38,6 +38,25 @@ services:
         value: prod
       - key: LOG_FORMAT
         value: json
+      - key: LOG_LEVEL
+        value: INFO
+
+      # This site's public address, https:// and no path. The Google redirect URI is built
+      # from it, so it must match what the Google console has.
+      - key: SITE_URL
+        sync: false
+
+      # --- signing in -------------------------------------------------------
+      # shelf/preflight.py REFUSES TO START while any of these three is blank, or the secret
+      # is under 32 characters. The secret signs who somebody is: treat it like a password.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: VERIFIED_PHONE_DAYS
+        value: "30"
 
       # A page render holds its connection for milliseconds, so this is much
       # smaller than the assistant's pool, where a turn holds one across an
@@ -45,6 +64,8 @@ services:
       - key: DB_POOL_SIZE
         value: "5"
       - key: DB_MAX_OVERFLOW
+        value: "10"
+      - key: DB_POOL_TIMEOUT_SECONDS
         value: "10"
 
       # MUST match the assistant's GRACE_DAYS. If they disagree, a student in
@@ -56,12 +77,17 @@ services:
       # there, enforced here.
       - key: WEB_LINK_MINUTES
         value: "15"
+      # MUST match the assistant's. Printed on the policy pages; the assistant's sweep is
+      # what makes it true.
+      - key: RETENTION_DAYS_AFTER_LAPSE
+        value: "90"
       - key: WEB_SESSION_DAYS
         value: "30"
       - key: WEB_DEVICES
         value: "2"
 
-      # The dialable number, for the sign-up deep link and the dead ends.
+      # The number students message, typed any way a phone shows it. Refused at start while
+      # it is blank. The chat address follows from it, so leave the second one empty.
       - key: WHATSAPP_DISPLAY_NUMBER
         sync: false
       - key: WHATSAPP_CHAT_URL
@@ -89,12 +115,35 @@ services:
         sync: false
       - key: POLICY_EFFECTIVE_DATE
         sync: false
+      # Who else holds students' data, and in which country, as the privacy page prints it.
+      - key: HOSTING_COMPANY
+        sync: false
+      - key: HOSTING_COUNTRY
+        sync: false
+      - key: DATABASE_COMPANY
+        sync: false
+      - key: DATABASE_COUNTRY
+        sync: false
+      - key: AI_COMPANY
+        sync: false
+      - key: AI_COUNTRY
+        sync: false
+      # YYYY-MM-DD, the day a person last checked that every line of /fair-play is true.
+      - key: FAIR_PLAY_CHECKED_ON
+        sync: false
+      - key: RIGHTS_RESPONSE_DAYS
+        value: "30"
+      - key: REFUND_WINDOW_DAYS
+        value: "7"
+      # These two may stay as they are while the business is not GST-registered.
       - key: GST_NUMBER
         sync: false
+      - key: PRICE_INCLUDES_GST
+        value: "true"
 
       # --- object storage --------------------------------------------------
-      # Same bucket the assistant writes. Empty falls back to an in-memory
-      # store, which on a web service means every download 404s.
+      # Same bucket the assistant writes. Refused at start while any is blank: every page
+      # would list a student's files and none of them would open.
       - key: R2_ACCOUNT_ID
         sync: false
       - key: R2_ACCESS_KEY_ID
@@ -102,6 +151,12 @@ services:
       - key: R2_SECRET_ACCESS_KEY
         sync: false
       - key: R2_BUCKET_NAME
+        sync: false
+
+      # --- error tracking ---------------------------------------------------
+      # Sentry. Empty turns it off, and the log says so at start. Only errors are sent, and
+      # nothing of a student's: shelf/observability.py. Render names the build by itself.
+      - key: SENTRY_DSN
         sync: false
 
       # --- payments ---------------------------------------------------------

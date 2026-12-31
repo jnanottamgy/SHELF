@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Mondays, a quarter to nine in the morning in India. A package can turn unsafe in a
+  # week when nobody pushes anything, and this is what notices.
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+env:
+  # The same as in the Dockerfile. tests/test_deploy.py fails when they part.
+  UV_VERSION: "0.8.17"
 
 jobs:
   check:
@@ -34,6 +43,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
 
@@ -44,6 +54,49 @@ jobs:
       - run: uv run mypy .
       - run: uv run pytest
 
-      # Dependency CVEs. Runs only here, not in the local loop.
-      - run: uvx pip-audit --strict
-        continue-on-error: false
+      # The packages the image installs, out of uv.lock. On its own, "uvx pip-audit" looks at
+      # the packages pip-audit itself needs, and never saw one of ours.
+      - name: Known holes in the packages we ship
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt -o locked.txt
+          uvx pip-audit --strict --require-hashes --disable-pip -r locked.txt
+
+  # A Dockerfile is only right if it builds and what it builds starts. Nothing else in the
+  # loop touches it, so without this the first try of it is a deploy.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: shelf-web:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # As production, with every setting it insists on made up. So this also fails when a
+      # new one is required and nobody wrote it down.
+      - name: It starts and answers
+        run: |
+          docker run --detach --name web --publish 8000:8000 --env-file .github/ci.env shelf-web:ci
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors localhost:8000/health
+          for page in / /privacy /files; do
+            curl --silent --fail --output /dev/null localhost:8000$page
+          done
+
+      - name: What it said
+        if: failure()
+        run: docker logs web
+
+      - name: With nothing set, it refuses and stops
+        run: |
+          if timeout 60 docker run --rm --env APP_ENV=prod --env DATABASE_URL=postgresql://u:p@h/db shelf-web:ci; then
+            echo "It started without a single setting."; exit 1
+          elif [ $? -eq 124 ]; then
+            echo "It refused and never stopped."; exit 1
+          fi

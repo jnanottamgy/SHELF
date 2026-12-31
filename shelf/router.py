@@ -358,6 +358,12 @@ def all_terms(request: Request, db: DbSession, student: Student) -> HTMLResponse
     return _page(request, "terms.html", **_shell(request, db, student))
 
 
+def _kept_until(paid_until: datetime) -> datetime:
+    """When the assistant's sweep deletes a student who does not come back. It counts from
+    the last paid day, not from the end of grace."""
+    return paid_until + timedelta(days=settings.retention_days_after_lapse)
+
+
 def _paid_period(student: User) -> dict[str, object]:
     """The dates every page about the subscription shows, so no two can disagree."""
     # In grace the paid date has passed; what matters is when the files close.
@@ -368,7 +374,7 @@ def _paid_period(student: User) -> dict[str, object]:
         "overdue": overdue,
         "closes": closes.astimezone(IST),
         "open_until": (closes if overdue else student.paid_until).astimezone(IST),
-        "kept_for": settings.retention_days_after_lapse,
+        "kept_until": _kept_until(student.paid_until).astimezone(IST),
     }
 
 
@@ -753,12 +759,12 @@ def subscription_ended(request: Request, over: Exception) -> Response:
     """
     if not isinstance(over, SubscriptionEnded):  # pragma: no cover - only registered for it
         raise over
-    kept = settings.retention_days_after_lapse
-    until = over.paid_until + timedelta(days=kept)
+    until = _kept_until(over.paid_until)
     if until > datetime.now(tz=UTC):
         still = f"until {_day(until)}, then deleted for good"
     else:
-        still = f"for {kept} days. That time is up, so it can be deleted any day now"
+        days = settings.retention_days_after_lapse
+        still = f"for {days} days. That time is up, so it can be deleted any day now"
     email = settings.support_email
     return _gate(
         request,

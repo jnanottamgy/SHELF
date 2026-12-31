@@ -17,7 +17,7 @@ on a page.
 uv sync
 cp .env.example .env          # point DATABASE_URL at the assistant's database
 uv run uvicorn shelf.main:app --reload
-uv run pytest                 # 232 tests
+uv run pytest                 # 481 tests
 ```
 
 ---
@@ -153,6 +153,11 @@ Rotation is what makes the link single-use, which is why there is no table
 recording spent tokens: the id that travelled through the chat stops existing.
 A chat message is forever, so the link inside it must not be.
 
+A link that no longer works, tapped in a browser that is already signed in, opens
+the library: students scroll up and tap the one that worked last time. A `HEAD` of
+the address answers without touching the token, because chat apps and scanners look
+at a link before a person does.
+
 Nothing here can be phished the way an emailed or SMS code can. There is no
 code for a student to read out and no field anywhere asking for their number,
 so *"send me the code you just got"* has nothing to ask for.
@@ -171,7 +176,15 @@ request, not eventually:
 Two signed-in browsers per student. A third **evicts the least recently seen**
 rather than refusing the new one: the person who hits that cap has usually
 just replaced a phone, and "sign out on the old device" is not an instruction
-they can follow.
+they can follow. A browser counts once however many links it opens.
+
+### When the subscription is over
+
+A lapsed student with a live cookie is not signed out and not asked to sign in
+again, which would not help them. They get a page of their own: when it ended, what
+is kept and until when, and a **Renew** button to `/renew`. In grace, the account
+page says the same in its overdue row. `RETENTION_DAYS_AFTER_LAPSE` is the "until
+when", and it has to match the assistant's, whose sweep is what does the deleting.
 
 ---
 
@@ -253,13 +266,13 @@ Three things before the first real customer:
 ## The tree
 
 ```
-/files                        terms, newest first, plus Miscellaneous
+/files                        my shelf: what is due, what just landed, a door to each part
   /files/t/<term>             the subjects in that term
   /files/t/<term>/admin       every Info & Admin shelf in it, gathered
   /files/s/<subject>          three shelves, always all three
   /files/s/<subject>/<shelf>  the files on one shelf
-/files/misc                   everything with no subject
-/files/search?q=              the same matcher the assistant uses
+/files/misc                   files waiting for a subject
+/files/search?q=              by name, by what it was called, by subject and by shelf
 /files/deadlines              what is still due
 /files/account                phone, paid-until date, and the way out
 /files/account/cancel         what cancelling does, then the press that does it
@@ -294,12 +307,24 @@ still on DBMS's shelf.
 
 ### Files are proxied, not presigned
 
-`/files/r/<id>` reads the object and returns the bytes. A signed R2 URL would be
+`/files/r/<id>` opens the object and passes the bytes on. A signed R2 URL would be
 cheaper in bandwidth and is the wrong trade: it is issued once and cannot be
 withdrawn, so it would keep working after a lapse, after a device eviction, and
 after an erasure had deleted every row that mentioned it. R2's egress to us is
 free, so proxying costs this service's own bandwidth and buys the same check on
-every byte handed over.
+every request.
+
+- **A chunk at a time** (`shelf/storage.py`), so a 100 MB file costs 256 KB of memory,
+  and with the database connection already given back: a slow download is minutes and
+  the pool is fifteen.
+- **In parts when asked** (`Range`), which is how a phone reads a PDF and how a dropped
+  download carries on. The `ETag` changes when a file is replaced, so one never ends as
+  half of each.
+- **Only JPEG, PNG, WebP, GIF, PDF and plain text open in the browser**
+  (`shelf/download.py`). Everything else is saved. An SVG is a web page that says it is a
+  picture, and opened here it would run its script as this site.
+- **Named so that it opens** (`shelf/naming.py`): one line, no slashes or quotes, and the
+  right ending even when the title has a dot in it.
 
 ---
 
@@ -344,16 +369,46 @@ table is the contract.
 | `WEB_LINK_MINUTES` | How long an unopened link stays good. Default 15. |
 | `WEB_SESSION_DAYS` | Idle timeout for a signed-in browser. Default 30. |
 | `WEB_DEVICES` | Signed-in browsers per student. Default 2. |
-| `WHATSAPP_CHAT_URL` | Where the dead-end pages send someone whose link expired. |
-| `LEGAL_*`, `SUPPORT_*`, `GRIEVANCE_*` | Printed verbatim on the policy pages. **The site refuses to start in production while any is blank** — see below. |
-| `R2_*` | Object storage. Empty falls back to an in-memory store — fine on a laptop, and silently destructive in production. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The OAuth client. **The site refuses to start in production without them** — see `shelf/preflight.py`. |
-| `SESSION_SECRET` | Signs the visitor cookie. Treat it like a password: it is the whole pre-payment identity. Blank in production is refused; blank in development uses a stable placeholder printed in this repository. |
-| `SITE_URL` | This site's public origin. The Google redirect URI is built from it rather than from the request, so a forwarded `Host` header cannot redirect a sign-in. |
+| `RETENTION_DAYS_AFTER_LAPSE` | **Must match the assistant's.** How long everything is kept after a subscription ends, on every page that says so. Default 90. |
+| `WHATSAPP_DISPLAY_NUMBER` | **Required.** The number students message, typed any way a phone shows it. |
+| `WHATSAPP_CHAT_URL` | Leave empty: it is worked out from the number. |
+| `LEGAL_*`, `SUPPORT_*`, `GRIEVANCE_*`, `JURISDICTION_CITY`, `POLICY_EFFECTIVE_DATE` | **Required.** Printed verbatim on the policy pages; see below. |
+| `HOSTING_*`, `DATABASE_*`, `AI_*` | **Required.** The company and the country of each, as the privacy page prints them. |
+| `FAIR_PLAY_CHECKED_ON` | **Required.** The day somebody last checked `/fair-play` is true. |
+| `R2_*` | **Required, all four.** Object storage. On a laptop, empty means an in-memory store. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | **Required.** The OAuth client. |
+| `SESSION_SECRET` | **Required, 32 characters or more.** Signs the visitor cookie. Treat it like a password: it is the whole pre-payment identity. Blank in development uses a stable placeholder printed in this repository, which production refuses. |
+| `SITE_URL` | **Required, and `https://`.** This site's public origin. The Google redirect URI is built from it rather than from the request, so a forwarded `Host` header cannot redirect a sign-in. |
+| `SENTRY_DSN` | Where errors are reported. Empty turns it off, and production says so at start. |
 | `VERIFIED_PHONE_DAYS` | How long a verified number is offered back. Default 30. |
+
+**Required** means a production site refuses to start without it, and says everything that is
+missing at once (`shelf/preflight.py`, `shelf/legal.py`). So does any value that begins with
+`#`: `KEY=   # what it is` in a `.env` sets KEY to the words after the hash.
 
 The session cookie is `Secure` only when `APP_ENV=prod`; over plain HTTP on a
 laptop a secure cookie is never set and nothing works.
+
+---
+
+## What every response carries
+
+`shelf/headers.py` wraps the whole app, so no page can forget one: a content policy, no
+framing, `nosniff`, and `private, no-store` on everything under `/files` and `/f`. **The
+policy names every other company a page may load from**: Razorpay's Checkout, and Google
+for the visitor's own picture and for sign-in. A new widget, font or script from anywhere
+else is blocked by the browser until it is added there, and the browser's console says so.
+
+## When something breaks
+
+An error-level log line, or anything a page raises, goes to Sentry when `SENTRY_DSN` is set
+(`shelf/observability.py`). What is sent is built from a short list of what may leave: the
+kind of error, where in our code, and the ids our logs already hold. Not the request, the
+cookie, the values in scope or the error's own words. `tests/test_observability.py` starts
+the real SDK, breaks real pages and reads the bytes.
+
+The web server's log keeps which page was opened and drops what came after it: a search is
+the student's words and `/f/<token>` is a key.
 
 ---
 
@@ -374,7 +429,8 @@ The shelf colours mean something, everywhere: blue is Material, lamp yellow is
 Question Bank, mint is Info & Admin. Coral is only for what is due soon or has
 gone wrong.
 
-**No page loads anything from another company.** The fonts are served from here
+**No page loads anything from another company**, but for a signed-in visitor's own
+picture from Google and Razorpay's Checkout. The fonts are served from here
 (five files, about 60 KB, licences beside them), because asking Google for a
 font tells Google who is reading the privacy policy. `tests/test_brand.py` holds
 that, and opens every picture, font and icon the pages ask for.
@@ -387,7 +443,7 @@ picture with the words beside it.
 
 ## The policy pages
 
-`/terms`, `/privacy`, `/refunds`, `/cancel` and `/contact` are published here,
+`/terms`, `/privacy`, `/refunds`, `/cancel`, `/contact` and `/fair-play` are published here,
 because this is the site a customer and a payment aggregator actually visit.
 The assistant's repository redirects its old copies here (301) so there is one
 authoritative text — two sets of live terms that can disagree is not a stale
@@ -404,16 +460,21 @@ worse than no page: it renders, the site deploys, and the brackets sit there
 for months. Removing the refusal fails a test; so does reporting only the first
 blank, and so does rendering a blank as nothing rather than as a bracket.
 
-**These drafts are not legal advice and have not been reviewed by a lawyer.**
-Two things in them are unresolved and marked on the page itself rather than
-left to look finished:
+**The privacy page has to stay true, and the code is what makes it so.** Change what is
+stored, what the assistant shows its AI model, or which company runs any of it, and the page
+changes in the same commit. The companies and their countries are settings, because they are
+chosen by whoever deploys. If the assistant's triage step (`TRIAGE_MODE`) is ever switched on,
+one more company reads students' messages and has to be added to the page first.
 
-- **The LLM provider is not chosen**, so the privacy policy cannot yet say who
-  receives the text of a student's messages, or whether it leaves India. That
-  is the single most significant disclosure on the page.
-- **Nothing asks whether a subscriber is under 18.** DPDP treats them as
-  children needing verifiable parental consent, and an Indian first-year is
-  routinely 17. See `docs/dpdp.md` in the assistant's repository.
+**`/fair-play` is a declaration, and a person makes it.** India's 2023 guidelines name
+thirteen dark patterns, and from 1 January 2027 the e-commerce rules ask for a yearly check
+against them and a certificate on the site. `shelf/fair_play.py` holds the thirteen answers.
+Read them against the live site, then set `FAIR_PLAY_CHECKED_ON` to that day.
+
+**These drafts are not legal advice and have not been reviewed by a lawyer.** One thing in
+them is unresolved: **nothing checks whether a subscriber is under 18.** DPDP treats them as
+children needing verifiable parental consent, and an Indian first-year is routinely 17. The
+page says we take their word for it. See `docs/dpdp.md` in the assistant's repository.
 
 ## Deploying
 
@@ -423,8 +484,16 @@ freely, which the assistant cannot be. It **does not declare the database**:
 migrations run, so `DATABASE_URL` is pasted in rather than linked. A second
 declaration of the same database is how you end up with two.
 
-Three values must match the assistant's or a student sees inconsistent
-behaviour: `GRACE_DAYS`, `WEB_LINK_MINUTES`, and the R2 bucket.
+Four values must match the assistant's or a student sees inconsistent
+behaviour: `GRACE_DAYS`, `WEB_LINK_MINUTES`, `RETENTION_DAYS_AFTER_LAPSE`, and the R2 bucket.
+
+The image imports the site once before it starts the two workers. A refused start then says
+why, once, and exits; without that, uvicorn replaced each refused worker for ever.
+
+CI builds that image, starts it as production with the made-up settings in `.github/ci.env`,
+and asks it for pages. It scans the packages in `uv.lock` that ship, and runs every Monday
+whether or not anybody pushed. `tests/test_deploy.py` fails when a setting is missing from
+`.env.example`, `render.yaml` or `.github/ci.env`.
 
 ## Known gaps
 
@@ -432,11 +501,12 @@ behaviour: `GRACE_DAYS`, `WEB_LINK_MINUTES`, and the R2 bucket.
   that money back in full. The assistant's webhook could check `cancellations` when a
   charge arrives and alert a person; it does not yet.
 - **A student more than `GRACE_DAYS` past their paid date cannot sign in to cancel.** Razorpay
-  has normally stopped retrying by then, and the support address covers the rest.
+  has normally stopped retrying by then, and the page they see gives the support address.
 - **No "show more" on a long shelf.** Every file renders. Fine at a term's
   worth, not at a degree's.
-- **Search is the assistant's matcher**, so it has the assistant's limits:
-  every word must appear in the title, body or filename.
-- **A file with no subject has no term**, so it lands in Miscellaneous at the
-  root rather than under the semester it arrived in. There is nothing in the
-  schema tying it to one.
+- **Search matches words, not meaning.** Every word must be in the title, the note, the
+  filename, or the name of the subject or shelf. It knows a subject by its initials ("os"),
+  and not by the nicknames a student has taught the assistant (`subject_aliases`).
+- **It shows the newest 60** and says how many there were. There is no second page.
+- **A file with no subject has no term**, so it waits at the root rather than under the
+  semester it arrived in. There is nothing in the schema tying it to one.
