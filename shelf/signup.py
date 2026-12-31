@@ -1,6 +1,6 @@
 """Claiming a number, and waiting for the student to prove it.
 
-**This is the one thing SHELF writes.** Everywhere else it is a reader, and
+**One of the very few things SHELF writes.** Nearly everywhere else it is a reader, and
 that is load-bearing: the service exposed to the open internet must not be
 able to hand out access. Writing here does not break that, because a
 ``signup_codes`` row is a *claim*, not a credential. It records that somebody
@@ -29,10 +29,10 @@ import logging
 import secrets
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from shelf.models import SignupCode, User
+from shelf.models import SignupCode
 from shelf.phone import InvalidPhoneNumber, normalise
 
 logger = logging.getLogger(__name__)
@@ -51,8 +51,24 @@ class UnverifiableNumber(ValueError):
     """Not a number the assistant could ever reach on WhatsApp."""
 
 
-def claim(db: Session, raw_phone: str, now: datetime) -> tuple[str, str]:
+def mask_email(email: str) -> str:
+    """``asha@gmail.com`` -> ``a•••@gmail.com``.
+
+    Enough for the right person to recognise their own address and not enough for the
+    wrong person to learn a new one.
+    """
+    name, _, domain = email.partition("@")
+    if not name or not domain:
+        return "that account"
+    return f"{name[0]}•••@{domain}"
+
+
+def claim(db: Session, raw_phone: str, now: datetime, google_email: str) -> tuple[str, str]:
     """Record a claim and return ``(code, normalised_phone)``.
+
+    The masked address travels with it because the assistant says it back in the chat:
+    somebody talked into sending a code sees whose account their number is about to join,
+    and can reply STOP. Masked, because this row belongs to nobody yet.
 
     Normalising here rather than trusting the form is the point. The CHECK on
     the table is a backstop that should never fire; defence belongs at the
@@ -76,7 +92,12 @@ def claim(db: Session, raw_phone: str, now: datetime) -> tuple[str, str]:
     code = "".join(secrets.choice(ALPHABET) for _ in range(LENGTH))
     db.add(
         SignupCode(
-            code=code, ph_no=phone, created_at=now, expires_at=now + TTL, verified_at=None
+            code=code,
+            ph_no=phone,
+            created_at=now,
+            expires_at=now + TTL,
+            verified_at=None,
+            google_hint=mask_email(google_email),
         )
     )
     db.flush()
@@ -86,6 +107,9 @@ def claim(db: Session, raw_phone: str, now: datetime) -> tuple[str, str]:
 
 def state_of(db: Session, code: str, now: datetime) -> str:
     """What the page should show: ``waiting``, ``verified`` or ``expired``.
+
+    The assistant moves ``expires_at`` on when a number is proved, so there is half an hour
+    to pay in; STOP in the chat deletes the row, and that reads as expired here.
 
     Keyed by the code rather than by the number, so polling this endpoint
     tells a caller nothing they did not already hold. Someone who has the code
@@ -107,12 +131,3 @@ def phone_for(db: Session, code: str) -> str | None:
     """
     row = db.get(SignupCode, code)
     return None if row is None else row.ph_no
-
-
-def already_a_customer(db: Session, raw_phone: str) -> User | None:
-    """So the page can say "you already have this" instead of charging twice."""
-    try:
-        phone = normalise(raw_phone)
-    except InvalidPhoneNumber:
-        return None
-    return db.scalar(select(User).where(User.ph_no == phone))

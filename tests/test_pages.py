@@ -532,7 +532,8 @@ class TestThePublicSite:
         into WhatsApp is a code most of them will mistype."""
         sign_in_with_google(web, google)
         monkeypatch.setattr(settings, "whatsapp_display_number", "919380651594")
-        page = web.post("/verify", data={"phone": "9876543210"}).text
+        web.post("/verify", data={"phone": "9876543210"})
+        page = web.get("/verify").text
 
         assert "wa.me/919380651594?text=" in page
         assert "98765 43210" in page  # their number, read back the way they say it
@@ -543,17 +544,18 @@ class TestThePublicSite:
         send and to whom."""
         sign_in_with_google(web, google)
         monkeypatch.setattr(settings, "whatsapp_display_number", "")
-        page = web.post("/verify", data={"phone": "9876543210"}).text
+        web.post("/verify", data={"phone": "9876543210"})
+        page = web.get("/verify").text
 
         assert "wa.me" not in page
-        assert "send exactly" in page
+        assert "yourself and" in page and "The code expires in" in page
 
     def test_done_promises_nothing_it_cannot_keep(self, web: TestClient) -> None:
         """Access is granted by the payment webhook, not by this page loading.
         The two are seconds apart and occasionally are not."""
         page = web.get("/done").text
-        assert "Setting up your number" in page
-        assert "Payment received" in page
+        assert "We can't see a payment yet" in page
+        assert "Payment received" not in page
 
 
 class TestTheSignupHandshake:
@@ -573,7 +575,8 @@ class TestTheSignupHandshake:
         sign_in_with_google(web, google)
         from shelf.models import SignupCode
 
-        page = web.post("/verify", data={"phone": "98765 43210"}).text
+        web.post("/verify", data={"phone": "98765 43210"})
+        page = web.get("/verify").text
         row = db_session.scalar(select(SignupCode).where(SignupCode.ph_no == "919876543210"))
 
         assert row is not None
@@ -597,15 +600,6 @@ class TestTheSignupHandshake:
         # number we cannot reach is one we must not take money for.
         assert expected in page
         assert db_session.scalar(select(SignupCode)) is None
-
-    def test_an_existing_customer_is_not_charged_twice(
-        self, web: TestClient, db_session: Session, google: FakeGoogle) -> None:
-        """"Nothing happened" is how a paying student decides it is broken."""
-        sign_in_with_google(web, google)
-        make_student(db_session, "919876543210")
-        page = web.post("/verify", data={"phone": "9876543210"}).text
-
-        assert "already has a subscription" in page
 
     def test_the_state_endpoint_answers_by_code_not_by_number(
         self, web: TestClient, db_session: Session, google: FakeGoogle) -> None:
@@ -633,32 +627,3 @@ class TestTheSignupHandshake:
         db_session.commit()
 
         assert web.get(f"/verify/{row.code}/state").json() == {"state": "verified"}
-
-    def test_checkout_refuses_an_unverified_code(
-        self, web: TestClient, db_session: Session, google: FakeGoogle) -> None:
-        """The gate. Nothing unverified reaches a payment provider, so
-        everything the webhook later sees is verified by construction."""
-        sign_in_with_google(web, google)
-        from shelf.models import SignupCode
-
-        web.post("/verify", data={"phone": "9876543210"})
-        row = db_session.scalar(select(SignupCode))
-        assert row is not None
-
-        assert "could not confirm" in web.get(f"/checkout?code={row.code}").text
-        assert "could not confirm" in web.get("/checkout").text
-
-    def test_checkout_admits_a_verified_one(
-        self, web: TestClient, db_session: Session, google: FakeGoogle) -> None:
-        sign_in_with_google(web, google)
-        from shelf.models import SignupCode
-
-        web.post("/verify", data={"phone": "9876543210"})
-        row = db_session.scalar(select(SignupCode))
-        assert row is not None
-        row.verified_at = datetime.now(tz=UTC)
-        db_session.commit()
-
-        page = web.get(f"/checkout?code={row.code}").text
-        assert "Number verified" in page
-        assert "Nothing has been charged" in page

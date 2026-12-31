@@ -1,25 +1,64 @@
 {% extends "site/base.html" %}
 {% import "_icons.html" as icon %}
-{% block title %}Payment · SHELF{% endblock %}
+{% block title %}{{ 'Start again' if renew else 'Payment' }} · SHELF{% endblock %}
 {% block body %}
+{# What they are about to agree to, said once and in full: who it is for, how much, when,
+   and one box that starts empty. The next page is Razorpay's. #}
 <main class="wrap duo">
   <div>
-    <div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></div>
-    <p class="stepline">Step 3 of 3</p>
-    <h1>Number verified. Now the ₹{{ rupees }}.</h1>
-    <p class="lead">This is where Razorpay takes over. The checkout is not connected yet. When
-      it is, your access will come from the payment confirmation, not from this page.</p>
+    {% if renew %}
+      {% if starts %}
+        <h1>Keep it going.</h1>
+        <p class="lead">You cancelled, and your shelf is open until
+          <strong>{{ starts }}</strong>. Start again and nothing stops.</p>
+      {% else %}
+        <h1>Your plan ended{% if ended %} on {{ ended }}{% endif %}.</h1>
+        <p class="lead">Everything you saved is still on your shelf. Start again and it opens
+          the moment the payment lands.</p>
+      {% endif %}
+    {% else %}
+      <div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+      <p class="stepline">Step 3 of 3</p>
+      <h1>Number checked. Now the ₹{{ rupees }}.</h1>
+    {% endif %}
+
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+
     <div class="bill" data-ground="lamp">
       <span class="amount">₹{{ rupees }}</span>
-      <span>a month<br>Cancel anytime</span>
+      <span>a month.<br>{% if starts %}First payment on {{ starts }}.{% else %}First payment today.{% endif %}</span>
     </div>
-    <p class="hint">Nothing has been charged.</p>
+    <dl class="for">
+      <dt>WhatsApp</dt><dd class="num">+91 {{ pretty_phone }}</dd>
+      <dt>Google</dt><dd>{{ google_email }}</dd>
+    </dl>
+
+    <form method="post" action="/checkout">
+      {% if renew %}<input type="hidden" name="renew" value="1">{% endif %}
+      <label class="agree">
+        <input type="checkbox" name="agree" value="yes" required>
+        <span>I am 18 or older, and I agree to the <a href="/terms" target="_blank">Terms</a> and
+          <a href="/privacy" target="_blank">Privacy Policy</a>. ₹{{ rupees }} is taken every month
+          until I cancel. SHELF can message me on WhatsApp.</span>
+      </label>
+      <button class="btn btn-full" type="submit">Continue to payment</button>
+    </form>
+    <p class="hint">You approve it on Razorpay's own page, by UPI or card. Cancel any time from
+      your account page{% if starts %}. Your bank may show a small check payment, which comes back to you{% endif %}.
+      {% if renew %}<br>New number? Email <strong>{{ d.support_email }}</strong> first and we will move your shelf to it.{% else %}
+      <br>Wrong number? <a href="/buy?change=1">Change it</a>.{% endif %}</p>
   </div>
   <img class="art photo" src="{{ asset('brand/chai-1080.webp') }}" alt="A glass of chai with three one-rupee coins beside it" width="1080" height="1350">
 </main>
 <style>
-  .bill{display:flex;align-items:center;gap:22px;padding:24px 28px;font-size:18px;line-height:1.4}
+  .num{font:500 .94em/1.4 var(--mono);white-space:nowrap}
+  .bill{display:flex;align-items:center;gap:22px;padding:22px 28px;font-size:18px;line-height:1.4}
   .amount{font:800 clamp(56px,6vw,84px)/1 var(--display);letter-spacing:-.05em}
+  .for{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:20px 0 24px;font-size:17px}
+  .for dt{color:var(--faint)} .for dd{margin:0;color:var(--fg);overflow-wrap:anywhere}
+  .agree{display:flex;gap:14px;align-items:flex-start;font-weight:400;font-size:17px;line-height:1.5;color:var(--quiet);margin:0 0 18px;cursor:pointer}
+  .agree input{flex:none;width:26px;height:26px;margin:1px 0 0;accent-color:var(--blue)}
+  .agree a{color:var(--link)}
   .duo .photo{-webkit-mask:radial-gradient(70% 62% at 50% 56%,#000 55%,transparent);mask:radial-gradient(70% 62% at 50% 56%,#000 55%,transparent);height:auto}
 </style>
 {% endblock %}

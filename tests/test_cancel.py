@@ -365,7 +365,8 @@ class TestGettingThere:
         return str(done.headers["location"])
 
     def test_every_landing_is_a_page_of_ours(self) -> None:
-        assert all(page.startswith("/files/") for page in sessions.LANDINGS.values())
+        pages = sessions.LANDINGS.values()
+        assert all(page.startswith("/") and "//" not in page for page in pages)
 
 
 class TestTheRealClient:

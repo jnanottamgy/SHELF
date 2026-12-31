@@ -1,0 +1,36 @@
+{% extends "site/base.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}Open in your browser · SHELF{% endblock %}
+{% block body %}
+{# Google will not sign anybody in from inside another app. Told before it happens, with a
+   way out, and a way to go on in case we have guessed wrong about the app. #}
+<main class="wrap duo">
+  <div>
+    <h1>Open this in Chrome or Safari.</h1>
+    <p class="lead">You're looking at SHELF from inside {{ app }}. Google doesn't allow signing in
+      from there, so open the same page in your own browser.</p>
+    {% if chrome %}<a class="btn btn-full" href="{{ chrome }}">Open in Chrome</a>{% endif %}
+    <button class="btn btn-full{{ ' btn-q' if chrome }}" id="copy" type="button" style="margin-top:12px">Copy the link</button>
+    <p class="hint" id="copied" role="status">Then paste it into Chrome or Safari. You can also tap
+      the menu at the top of this screen and choose “Open in browser”.</p>
+    <p class="num" id="link">{{ link }}</p>
+    <p class="hint"><a href="{{ anyway }}">Go on here anyway</a></p>
+  </div>
+  <img class="art" src="{{ asset('brand/scenes/ask-dark.svg') }}" alt="" width="232" height="180">
+</main>
+<script>
+  document.getElementById("copy").addEventListener("click", function () {
+    var link = document.getElementById("link");
+    var done = document.getElementById("copied");
+    function told() { done.textContent = "Copied. Paste it into Chrome or Safari."; }
+    function byHand() {
+      var range = document.createRange(); range.selectNodeContents(link);
+      var picked = window.getSelection(); picked.removeAllRanges(); picked.addRange(range);
+      done.textContent = "Press and hold the link below to copy it.";
+    }
+    if (navigator.clipboard) navigator.clipboard.writeText(link.textContent).then(told, byHand);
+    else byHand();
+  });
+</script>
+<style>.num{font:500 16px/1.5 var(--mono);color:var(--fg);overflow-wrap:anywhere;margin:18px 0 0}</style>
+{% endblock %}

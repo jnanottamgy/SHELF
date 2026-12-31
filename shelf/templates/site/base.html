@@ -97,7 +97,9 @@
     <a class="navlink hide-s" href="/#how">How it works</a>
     <a class="navlink hide-s" href="/#price">Price</a>
     <a class="navlink hide-s" href="/#questions">Questions</a>
-    {% if visitor %}
+    {% if who == "open" %}
+      <a class="btn" href="/files">Open my shelf</a>
+    {% elif visitor %}
       {% if visitor.picture %}
         <img class="avatar" src="{{ visitor.picture }}" alt="" width="28" height="28"
              referrerpolicy="no-referrer">
@@ -107,7 +109,9 @@
       <form method="post" action="/auth/signout" style="display:contents">
         <button class="navlink linkish" type="submit">Sign out</button>
       </form>
-      {% block nav_action %}{% endblock %}
+      {% if who == "student" %}<a class="btn" href="/auth/google">Open my shelf</a>
+      {% elif who == "ended" %}<a class="btn" href="/renew">Start again</a>
+      {% else %}{% block nav_action %}{% endblock %}{% endif %}
     {% else %}
       <a class="btn" href="/auth/google">Sign in</a>
     {% endif %}

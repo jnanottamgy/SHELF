@@ -3,8 +3,8 @@
 Deliberately a **subset** of the assistant's settings, not a copy of them. This
 service never sends a WhatsApp message and never calls an LLM, so it has no
 business holding the credentials for either. A process that cannot reach Meta
-cannot leak a Meta token. It does hold Razorpay's keys, and uses them for one
-thing: stopping a subscription when its owner asks.
+cannot leak a Meta token. It does hold Razorpay's keys, to start a subscription
+and to stop one. Neither grants anything: only the assistant's webhook does that.
 
 The database URL and the R2 credentials are the two it genuinely shares, and
 they are shared because the data is shared -- which is the whole premise of
@@ -104,11 +104,19 @@ class Settings(BaseSettings):
     refund_window_days: int = 7
 
     # --- Razorpay -------------------------------------------------------
-    # For one call: stopping a subscription from the account page. Empty in dev
-    # runs a stand-in. Empty in prod sends the student to support_email instead,
-    # never to a button that pretends. See shelf/razorpay.py.
+    # For starting a subscription and stopping one. Empty in dev runs a stand-in.
+    # Empty in prod sends the student to support_email instead, never to a button
+    # that pretends. See shelf/razorpay.py.
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
+    # The plan every student is put on, and what it charges. PRICE_PAISE is what the
+    # pages show; checkout asks Razorpay for the plan and refuses to sell if the two
+    # differ. Both must match the assistant's settings of the same names.
+    razorpay_plan_id: str = ""
+    price_paise: int = 8900
+    # How many monthly payments one approval covers. After the last one the student
+    # is asked to subscribe again; a bank may refuse a very long one.
+    subscription_months: int = 12
 
     r2_account_id: str = ""
     r2_access_key_id: str = ""

@@ -14,7 +14,12 @@
 {% import "brand/_logo.html" as logo %}
 {% block title %}SHELF: your whole semester, in one chat{% endblock %}
 
-{% macro start(label=none, cls="btn") %}<a class="{{ cls }}" href="{{ '/buy' if visitor else '/auth/google' }}">{{ label or ('Buy now, ₹' ~ rupees ~ ' a month' if visitor else 'Start, ₹' ~ rupees ~ ' a month') }}</a>{% endmacro %}
+{# One button, four kinds of visitor: somebody who has paid is never asked to buy again. #}
+{% macro start(label=none, cls="btn") %}
+{%- if who in ("open", "student") %}<a class="{{ cls }}" href="{{ '/files' if who == 'open' else '/auth/google' }}">Open my shelf</a>
+{%- elif who == "ended" %}<a class="{{ cls }}" href="/renew">Start again, ₹{{ rupees }} a month</a>
+{%- else %}<a class="{{ cls }}" href="{{ '/buy' if visitor else '/auth/google' }}">{{ label or ('Buy now, ₹' ~ rupees ~ ' a month' if visitor else 'Start, ₹' ~ rupees ~ ' a month') }}</a>
+{%- endif %}{% endmacro %}
 {% macro doc(name, meta, kind="pdf") %}<span class="doc">{{ icon.i("file-" ~ kind, "f") }}<span>{{ name }}<small>{{ meta }}</small></span></span>{% endmacro %}
 
 {% block head %}

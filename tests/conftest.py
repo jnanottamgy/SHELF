@@ -160,11 +160,12 @@ def _fresh_throttle() -> Iterator[None]:
     is testing — a failure that looks like the feature is broken and is really
     the harness leaking state between tests.
     """
-    from shelf import throttle
+    from shelf import checkout, throttle
 
-    throttle.claims = throttle.Throttle(
-        limit=throttle.claims._limit, window_seconds=throttle.claims._window
-    )
+    for name in ("claims", "addresses"):
+        used = getattr(throttle, name)
+        setattr(throttle, name, throttle.Throttle(used._limit, used._window))
+    checkout._plans.clear()  # the looked-up price is process-global too
     yield
 
 

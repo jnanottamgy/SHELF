@@ -1,22 +1,53 @@
 {% extends "site/base.html" %}
 {% import "_icons.html" as icon %}
-{% block title %}You're in · SHELF{% endblock %}
+{% block title %}{{ "You're in" if ready else 'Setting up' }} · SHELF{% endblock %}
 {% block body %}
+{# Says "you're in" only once access exists. The assistant answers a number it does not
+   know with silence, so sending somebody to WhatsApp early is sending them to nothing. #}
 <main class="wrap duo">
   <div>
-    <div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></div>
-    <h1>Payment received. Setting up your number.</h1>
-    <p class="lead">Your access comes from the payment confirmation, so give it a few seconds.
-      Then say anything to the assistant. It will ask which semester you are in and what you
-      are studying, and that is the whole setup.</p>
+    <section id="in" {% if not ready %}hidden{% endif %}>
+      <div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+      <h1>{{ "You're set." if starts else "You're in." }}</h1>
+      <p class="lead">{% if starts %}Nothing changes today. The next ₹{{ rupees }} goes out on
+        <strong>{{ starts }}</strong>.{% else %}Say hi to SHELF on WhatsApp. It asks which semester you're in and
+        what you're studying, and that is the whole setup.{% endif %}</p>
+      {% if whatsapp_url %}
+        <a class="btn btn-full" href="{{ whatsapp_url }}">{{ icon.i("chat") }}Open SHELF on WhatsApp</a>
+        <p class="hint">The number is <strong class="num">+91 {{ display_number }}</strong>. Save it as
+          SHELF Campus so it is easy to find later.</p>
+      {% else %}
+        <div class="error">We could not build your WhatsApp link. Email
+          <strong>{{ d.support_email }}</strong> and we will send it by hand. Your plan is active either way.</div>
+      {% endif %}
+      <p class="hint"><a href="/auth/google">Open my shelf on this browser</a></p>
+    </section>
 
-    {% if whatsapp_url %}
-      <a class="btn btn-full" href="{{ whatsapp_url }}">{{ icon.i("chat") }}Open SHELF on WhatsApp</a>
-      <p class="hint">The number is <strong class="num">+91 {{ display_number }}</strong>. Save it as
-        SHELF Campus so it is easy to find later.</p>
-    {% else %}
-      <div class="error">We could not build your WhatsApp link. Email us and we will send it by
-        hand. Your subscription is active either way.</div>
+    {% if not ready and paid %}
+    <section id="wait">
+      <div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+      <h1 id="wait-title">Payment received. Opening your shelf.</h1>
+      <p class="lead" id="wait-text">This takes a few seconds. Keep this page open.</p>
+      <div class="status-region" role="status" aria-live="polite">
+        <div class="waiting"><span class="stack" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="wait-status">Waiting for Razorpay to confirm…</span></div>
+      </div>
+      <div class="late" id="late" hidden>
+        <p><strong>You don't need to pay again.</strong> Your payment went through and we are still
+          setting up. It normally sorts itself out within 15 minutes, and this page will say so.</p>
+        <p>Still here after that? Email <strong>{{ d.support_email }}</strong> with this:
+          <strong class="num">{{ subscription_id }}</strong></p>
+      </div>
+    </section>
+    {% elif not ready %}
+    <section id="wait">
+      <h1>We can't see a payment yet.</h1>
+      <p class="lead">If you closed the payment page, nothing was taken.</p>
+      <a class="btn btn-full" href="{{ '/checkout/pay' if subscription_id else '/buy' }}">Go to payment</a>
+      <p class="hint">Did money leave your account? Don't pay again. Wait on this page for a few
+        minutes, then email <strong>{{ d.support_email }}</strong>{% if subscription_id %} with this:
+        <strong class="num">{{ subscription_id }}</strong>{% endif %}</p>
+    </section>
     {% endif %}
   </div>
   <div class="art">
@@ -29,10 +60,44 @@
     </div>
   </div>
 </main>
+{% if not ready and not starts %}
+<script>
+  // Asks our own database, not Razorpay: "paid" is not the same as "SHELF will answer you".
+  (function () {
+    var began = Date.now();
+    function show() {
+      document.getElementById("wait").hidden = true;
+      document.getElementById("in").hidden = false;
+      document.title = "You're in · SHELF";
+    }
+    function poll() {
+      fetch("/done/state", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d && d.ready) { show(); began = null; } })
+        .catch(function () {})
+        .then(function () {
+          if (began === null) return;
+          var waited = Date.now() - began;
+          var late = document.getElementById("late");
+          if (late && waited > 45000) late.hidden = false;
+          if (waited < 1800000) setTimeout(poll, waited < 60000 ? 2000 : 10000);
+        });
+    }
+    setTimeout(poll, 1500);
+  })();
+</script>
+{% endif %}
 <style>
-  .num{font:500 .94em/1.4 var(--mono);white-space:nowrap}
+  .num{font:500 .94em/1.4 var(--mono);overflow-wrap:anywhere}
+  [hidden]{display:none!important}
   .duo .art h2{font-size:clamp(28px,2.6vw,38px);margin-bottom:26px}
   .tries{display:grid;gap:6px;justify-items:end}
   .tries p{font:500 15px/1.4 var(--mono);color:var(--faint);margin:0 4px 18px}
+  .waiting{display:flex;align-items:center;gap:14px;font-size:17px;color:var(--quiet)}
+  .stack{display:grid;gap:4px;width:30px;flex:none}
+  .stack i{height:5px;background:var(--blue);animation:fill 1.8s var(--ease) infinite}
+  .stack i:nth-child(2){background:var(--lamp);animation-delay:.18s} .stack i:nth-child(3){background:var(--mint);animation-delay:.36s}
+  @keyframes fill{0%,100%{transform:scaleX(.18);transform-origin:left}50%{transform:scaleX(1);transform-origin:left}}
+  .late{margin-top:26px;font-size:17px}
 </style>
 {% endblock %}

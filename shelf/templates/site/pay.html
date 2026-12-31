@@ -1,0 +1,77 @@
+{% extends "site/base.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}Payment · SHELF{% endblock %}
+{% block body %}
+{# Razorpay opens over this page. What stays underneath has to make sense on its own: when
+   the window is closed, when it never opens, and when the script cannot be fetched. #}
+<main class="wrap duo">
+  <div>
+    <h1>Approve it with Razorpay.</h1>
+    <p class="lead">{% if starts %}Nothing is taken for the month you have already paid for. ₹{{ rupees }}
+      goes out on <strong>{{ starts }}</strong>, then every month until you cancel.{% else %}₹{{ rupees }} today, then every
+      month until you cancel.{% endif %}</p>
+
+    <div class="error" id="problem" role="alert" hidden></div>
+
+    {% if pretend %}
+      <form method="post" action="/checkout/paid">
+        <input type="hidden" name="razorpay_payment_id" value="pay_pretend">
+        <input type="hidden" name="razorpay_subscription_id" value="{{ subscription_id }}">
+        <input type="hidden" name="razorpay_signature" value="pretend">
+        <button class="btn btn-full" type="submit">Pretend to pay</button>
+      </form>
+      <p class="hint">This copy of SHELF has no Razorpay account, so nothing real happens here.</p>
+    {% else %}
+      <button class="btn btn-full" id="open" type="button">Open the payment page</button>
+      <p class="hint">Nothing is taken until you approve it there.</p>
+      <noscript><div class="error">Razorpay's page needs JavaScript. Turn it on, or open this
+        page in Chrome or Safari.</div></noscript>
+      <form method="post" action="/checkout/paid" id="paid" hidden>
+        <input type="hidden" name="razorpay_payment_id">
+        <input type="hidden" name="razorpay_subscription_id">
+        <input type="hidden" name="razorpay_signature">
+      </form>
+    {% endif %}
+    <p class="hint"><a href="/checkout">Go back</a></p>
+  </div>
+  <img class="art" src="{{ asset('brand/scenes/filed-dark.svg') }}" alt="" width="232" height="180">
+</main>
+{% if not pretend %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+  (function () {
+    var options = {{ options | tojson }};
+    var problem = document.getElementById("problem");
+    function say(text) { problem.textContent = text; problem.hidden = false; }
+
+    // Razorpay's word that it was paid goes to our server, which checks the signature.
+    options.handler = function (answer) {
+      var form = document.getElementById("paid");
+      form.razorpay_payment_id.value = answer.razorpay_payment_id;
+      form.razorpay_subscription_id.value = answer.razorpay_subscription_id;
+      form.razorpay_signature.value = answer.razorpay_signature;
+      form.submit();
+    };
+    options.modal = { ondismiss: function () {
+      say("You closed the payment page. Nothing was taken. Open it again when you're ready.");
+    } };
+
+    function open() {
+      problem.hidden = true;
+      if (!window.Razorpay) {
+        say("We couldn't load Razorpay. Check your connection and refresh this page. Nothing was taken.");
+        return;
+      }
+      var razorpay = new window.Razorpay(options);
+      razorpay.on("payment.failed", function () {
+        say("That payment didn't go through. Try again, or use another way to pay.");
+      });
+      razorpay.open();
+    }
+    document.getElementById("open").addEventListener("click", open);
+    open();
+  })();
+</script>
+{% endif %}
+<style>[hidden]{display:none!important} .error{margin-top:4px}</style>
+{% endblock %}

@@ -41,7 +41,7 @@ COOKIE = "aa_session"
 #: Where a sign-in may land besides the front of the library, by word. A closed list of
 #: literals and never an address out of the URL: an open redirect on a sign-in route is
 #: how a phishing page borrows a domain. The assistant sends ``?to=cancel``.
-LANDINGS = {"cancel": "/files/account/cancel"}
+LANDINGS = {"cancel": "/files/account/cancel", "renew": "/renew"}
 
 
 def landing(word: str) -> str:
@@ -159,6 +159,22 @@ def resolve(db: Session, session_id: str | None, now: datetime) -> User | None:
 
     row.last_seen_at = now
     return user
+
+
+def is_open(db: Session, session_id: str | None, now: datetime) -> bool:
+    """``resolve``'s answer without counting as a visit: for a button, never for a gate."""
+    if not session_id:
+        return False
+    row = db.execute(
+        select(WebSession.last_seen_at, User.paid_until)
+        .join(User, User.id == WebSession.user_id)
+        .where(WebSession.id == session_id, WebSession.activated_at.is_not(None))
+    ).first()
+    return (
+        row is not None
+        and row.last_seen_at + timedelta(days=settings.web_session_days) > now
+        and row.paid_until + timedelta(days=settings.grace_days) > now
+    )
 
 
 def sign_out(db: Session, session_id: str | None) -> None:

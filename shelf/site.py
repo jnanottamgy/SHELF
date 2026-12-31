@@ -1,43 +1,44 @@
-"""The public site: what a student sees before they are a student.
+"""The public site: what a student sees before they are a student, and how they become one.
 
-**Verification is wired; payment is not.** A number can be claimed and proved
-here today. Nothing charges anybody and nothing writes a ``users`` row -- see
-the note on ownership below.
+The flow is sign in, prove the number, pay, then hand off to WhatsApp, and the order is
+the point. The one state that must never happen is a payment taken with no reachable
+number: the assistant's entire response to an unknown number is silence, so that failure
+is invisible from every direction -- no bounce, no error, no complaint until the student
+gives up. Proving first makes it unreachable by construction instead of recoverable by
+alerting.
 
-The flow is verify, then pay, then hand off to WhatsApp, and the order is the
-point. CLAUDE.md records the one state that must never happen: a payment taken
-with no reachable number. The assistant's entire response to an unknown number
-is silence, so that failure is invisible from every direction -- no bounce, no
-error, no complaint until the student gives up. Verifying first makes it
-unreachable by construction instead of recoverable by alerting.
+**Verification is the student messaging us, not us messaging them.** They send a
+six-character code from their own WhatsApp. The message arriving from that number is the
+proof, which costs nothing (they speak first, so it is inside the service window and needs
+no approved template), needs no OTP vendor, and has nothing to phish: there is no code
+travelling *to* them for anyone to talk them into forwarding.
 
-**Verification is the student messaging us, not us messaging them.** They send
-a six-character code from their own WhatsApp. The message arriving from that
-number is the proof, which costs nothing (they speak first, so it is inside
-the service window and needs no approved template), needs no OTP vendor, and
-has nothing to phish: there is no code travelling *to* them for anyone to talk
-them into forwarding.
+**Paying creates nothing here.** These pages collect and hand off to Razorpay. Razorpay's
+webhook goes to the assistant's repository, the only thing that writes ``users``; keeping
+it there is what lets SHELF stay a service that cannot mint access.
 
-**Who should own the write, when this is wired.** Not this service. The
-Razorpay webhook already lives in the assistant's repository and is the only
-thing that writes ``users``; keeping it there is what lets SHELF stay a reader
-that cannot mint access. These pages collect and hand off; the provisioning
-stays where it is.
+**Every step ends in a redirect.** Refreshing a page must show the same page, not ask for
+the number again or claim a second code.
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
-from shelf import legal, signup, throttle, visitor
+from shelf import checkout as buying
+from shelf import legal, sessions, signup, throttle, visitor
 from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
+from shelf.razorpay import RazorpayDep, RazorpayError, really_paid
 
 logger = logging.getLogger(__name__)
 
@@ -45,24 +46,50 @@ router = APIRouter(tags=["site"])
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["asset"] = asset
 
-#: Placeholder until the price is read from the assistant's settings. Rupees,
-#: because the page shows rupees; paise is the unit Razorpay bills in and the
-#: unit that write should use.
-RUPEES = 89
+IST = ZoneInfo("Asia/Kolkata")
 
 
-def _page(request: Request, name: str, **context: object) -> HTMLResponse:
+def _who(request: Request, db: Session | None) -> str:
+    """Which button the header offers. Never an entitlement: ``/files`` asks for itself.
+
+    ``open`` a live library session, ``student`` paid up but not signed in to it here,
+    ``ended`` a student whose plan is over, ``visitor`` signed in with Google only, and ""
+    for nobody. A page about our terms must not go down with the database, so not knowing
+    reads as nobody in particular.
+    """
+    caller = visitor.google(request)
+    if db is None:
+        return "visitor" if caller else ""
+    now = datetime.now(tz=UTC)
+    try:
+        if sessions.is_open(db, request.cookies.get(sessions.COOKIE), now):
+            return "open"
+        account = buying.account_of(db, caller) if caller else None
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("could not tell who is looking at a public page")
+        account = None
+    if account is not None:
+        served = account.paid_until + timedelta(days=settings.grace_days) > now
+        return "student" if served else "ended"
+    return "visitor" if caller else ""
+
+
+def _page(
+    request: Request, name: str, db: Session | None = None, **context: object
+) -> HTMLResponse:
     """Every page gets the legal details and the price, because the footer and
     the policy pages both need them and neither should reach for them itself."""
     return templates.TemplateResponse(
         request=request,
         name=f"site/{name}",
         context={
-            "rupees": RUPEES,
+            "rupees": settings.price_paise // 100,
             # Who Google says this is, from the signed cookie. Every template
             # gets it, because the header renders on all of them -- and it is
             # never an entitlement: the file browser still asks the database.
             "visitor": visitor.google(request),
+            "who": _who(request, db),
             "d": legal.details(),
             "blanks": legal.missing(),
             # A link preview needs a whole URL, and a forwarded Host header must
@@ -76,58 +103,18 @@ def _page(request: Request, name: str, **context: object) -> HTMLResponse:
     )
 
 
-def _signed_in(request: Request) -> visitor.Visitor | None:
-    """Who Google says this is, or nothing. Never an entitlement."""
-    return visitor.google(request)
+def _to_google(to: str = "") -> RedirectResponse:
+    return RedirectResponse(url="/auth/google" + (f"?to={to}" if to else ""), status_code=303)
 
 
-def _to_google() -> RedirectResponse:
-    return RedirectResponse(url="/auth/google", status_code=303)
+def _go(url: str) -> RedirectResponse:
+    return RedirectResponse(url=url, status_code=303)
 
 
-def _mask_email(email: str) -> str:
-    """``asha@gmail.com`` -> ``a•••@gmail.com``.
-
-    Enough for the right person to recognise their own address and not enough
-    for the wrong person to learn a new one. Shown only to somebody who has
-    already proved the phone number it belongs to.
-    """
-    name, _, domain = email.partition("@")
-    if not name or not domain:
-        return "that account"
-    return f"{name[0]}•••@{domain}"
-
-
-def _owner_conflict(
-    request: Request, db: DbSession, phone: str, caller: visitor.Visitor
-) -> HTMLResponse | None:
-    """Does this number already belong to a *different* Google account?
-
-    Checked when the number is typed and again before checkout, because the
-    gap between them is long enough for the first answer to go stale.
-
-    Matched on ``google_sub``: the email is display text and a student can
-    change it. A number owned by the same account is not a conflict at all --
-    they are simply signing in again, from a browser we have not seen.
-
-    **A row with no ``google_sub`` is not a conflict either.** That is an
-    existing customer who paid before Google sign-in existed, and telling them
-    their own number belongs to somebody else would be both wrong and a dead
-    end. They fall through to the plain "you already have this" message, which
-    points them at the assistant -- the one place that can still let them in.
-    Linking an old row to a Google account is its own flow and does not exist
-    yet; see the note in README.
-    """
-    owner = signup.already_a_customer(db, phone)
-    if owner is None or owner.google_sub is None or owner.google_sub == caller.sub:
-        return None
-    return _page(
-        request,
-        "buy.html",
-        taken=True,
-        masked=_mask_email(owner.email or ""),
-        pretty_phone=_pretty(phone),
-    )
+def _date(moment: datetime) -> str:
+    """"14 Feb 2027", in the student's own time zone and with no leading zero."""
+    local = moment.astimezone(IST)
+    return f"{local.day} {local.strftime('%b %Y')}"
 
 
 def _pretty(phone: str) -> str:
@@ -137,17 +124,12 @@ def _pretty(phone: str) -> str:
 
 
 @router.get("/", response_class=HTMLResponse)
-def landing(request: Request, signin: str = "") -> HTMLResponse:
-    """The welcome page, in whichever of its two states applies.
-
-    Signed out it pitches and offers Google; signed in but unpaid it pitches
-    and offers Buy now. A *paid* visitor never lands here from the callback --
-    they are sent to /files -- but they can still navigate here, and the header
-    tells them who they are either way.
-    """
+def landing(request: Request, db: DbSession, signin: str = "") -> HTMLResponse:
+    """The welcome page. It pitches; the button follows who is looking (see ``_who``)."""
     return _page(
         request,
         "landing.html",
+        db,
         # One message for every way a sign-in can fail. Which one it was is
         # information the caller did not already have.
         error="That sign-in didn't complete. Please try again."
@@ -156,65 +138,64 @@ def landing(request: Request, signin: str = "") -> HTMLResponse:
     )
 
 
-@router.get("/buy", response_class=HTMLResponse)
-def buy(request: Request) -> Response:
-    """Step two: which WhatsApp number should the assistant file for.
+#: Why somebody is back at the number step, by word, so no address can put words here.
+_AGAIN = {
+    "code": "That code has run out. Check your number and we'll give you a fresh one.",
+    "number": "We could not confirm that number. Start again and we'll give you a fresh code.",
+}
 
-    Behind Google, which is not ceremony. The number step reveals whether a
-    number already belongs to a customer, and leaving that reachable by anyone
-    makes it a way to ask that question about any number in India. Requiring
-    an account does not make enumeration impossible; it makes it attributable
-    and rate-limitable, which is the difference that matters.
+
+@router.get("/buy", response_class=HTMLResponse)
+def buy(request: Request, db: DbSession, change: str = "", again: str = "") -> Response:
+    """Step one: which WhatsApp number should the assistant file for.
+
+    Behind Google, which is not ceremony: the subscription has to belong to an account, and
+    a claim has to be attributable to somebody we can slow down.
     """
-    caller = _signed_in(request)
+    caller = visitor.google(request)
     if caller is None:
         return _to_google()
-    remembered = visitor.verified_phone(request, datetime.now(tz=UTC))
+
+    now = datetime.now(tz=UTC)
+    account = buying.account_of(db, caller)
+    if account is not None and not change:
+        # Already a student. The library if there is nothing to pay, else the renewal page.
+        paid_up = buying.standing(db, caller, account.ph_no, now).kind == "paid"
+        return _to_google() if paid_up else _go("/renew")
+    if not (change or again) and signup.state_of(db, visitor.code(request), now) == "verified":
+        return _go("/checkout")
+
+    remembered = visitor.verified_phone(request, now)
     return _page(
         request,
         "buy.html",
+        db,
         remembered=remembered,
         pretty_remembered=_pretty(remembered) if remembered else "",
+        error=_AGAIN.get(again),
     )
 
 
 @router.post("/verify", response_class=HTMLResponse)
-def verify(request: Request, db: DbSession, phone: str = Form(default="")) -> Response:
-    """Claim the number and show the code to send.
+def claim(request: Request, db: DbSession, phone: str = Form(default="")) -> Response:
+    """Claim the number, then show the code to send.
 
-    A number that already belongs to a customer is not charged again. Which
-    answer they get depends on *whose* account it is, and that is decided by
-    ``google_sub``: their own means they are simply signing in from a new
-    browser; somebody else's means a masked hint and a route to a human.
+    **The same answer for every valid number**, a customer's included. Saying here that one
+    already has an account would let anybody with a Google account ask that question about
+    any phone in India. Whose it is comes out at checkout, once the number is proved.
     """
-    caller = _signed_in(request)
+    caller = visitor.google(request)
     if caller is None:
         return _to_google()
 
-    conflict = _owner_conflict(request, db, phone, caller)
-    if conflict is not None:
-        return conflict
-
-    if signup.already_a_customer(db, phone) is not None:
-        return _page(
-            request,
-            "buy.html",
-            phone=phone,
-            error=(
-                "That number already has a subscription. Message the assistant "
-                "on WhatsApp and it will pick up where you left off."
-            ),
-        )
-
-    # Three keys, all capped: the address, the Google account, and the number
-    # being claimed. The account key is the one with teeth now that sign-in is
-    # required -- an address is a proxy away from being someone else's, while
-    # getting a fresh Google account costs real effort. The number key is what
-    # stops a college's numbering block being walked from anywhere at all.
+    # Before anything is looked up. The account key is the one with teeth now that sign-in
+    # is required: an address is a proxy away from being someone else's, and a whole hostel
+    # shares one, while a fresh Google account costs real effort. The number key is what
+    # stops one number being claimed over and over from many accounts.
     address = request.client.host if request.client else "unknown"
     digits = "".join(c for c in phone if c.isdigit())[-10:]
     if (
-        not throttle.claims.allow(f"ip:{address}")
+        not throttle.addresses.allow(f"ip:{address}")
         or not throttle.claims.allow(f"sub:{caller.sub}")
         or not throttle.claims.allow(f"no:{digits}")
     ):
@@ -222,29 +203,46 @@ def verify(request: Request, db: DbSession, phone: str = Form(default="")) -> Re
         return _page(
             request,
             "buy.html",
+            db,
             phone=phone,
             error="That's a lot of attempts. Give it a few minutes and try again.",
         )
 
     try:
-        code, normalised = signup.claim(db, phone, datetime.now(tz=UTC))
+        code, _ = signup.claim(db, phone, datetime.now(tz=UTC), caller.email)
     except signup.UnverifiableNumber as refused:
         # Refused now rather than after a payment: a number we cannot reach is
         # a number we must not take money for.
-        return _page(request, "buy.html", phone=phone, error=str(refused))
+        return _page(request, "buy.html", db, phone=phone, error=str(refused))
 
     # Bind the code to this browser before it is shown. The polling endpoint is
     # keyed by the code, so anyone who sees it can watch it; spending it is the
     # part that must stay with the browser that started the claim.
     visitor.remember_code(request, code)
     db.commit()
+    return _go("/verify")
+
+
+@router.get("/verify", response_class=HTMLResponse)
+def verify(request: Request, db: DbSession) -> Response:
+    """Step two: the code to send. Refreshing shows the same one."""
+    if visitor.google(request) is None:
+        return _to_google()
+    code = visitor.code(request)
+    state = signup.state_of(db, code, datetime.now(tz=UTC))
+    if state == "verified":
+        return _go("/checkout")
+    phone = signup.phone_for(db, code)
+    if state == "expired" or phone is None:
+        return _go("/buy?again=code" if code else "/buy")
 
     number = settings.whatsapp_display_number
     return _page(
         request,
         "verify.html",
+        db,
         code=code,
-        pretty_phone=_pretty(normalised),
+        pretty_phone=_pretty(phone),
         display_number=_pretty(number),
         expires_minutes=int(signup.TTL.total_seconds() // 60),
         # The deep link carries the code, so the student only presses send.
@@ -264,82 +262,250 @@ def verify_state(code: str, db: DbSession) -> dict[str, str]:
     return {"state": signup.state_of(db, code, datetime.now(tz=UTC))}
 
 
+def _phone_to_pay_for(
+    request: Request, db: Session, caller: visitor.Visitor, renew: bool, now: datetime
+) -> str | None:
+    """The number this browser may pay for, or None. The database is asked every time.
+
+    Two ways to have proved one. A code this browser claimed and the phone sent. Or, when
+    renewing, being the Google account that already owns the number: it was proved the
+    first time, and asking a student to prove it again every year is a step to lose them on.
+    """
+    if renew:
+        account = buying.account_of(db, caller)
+        return account.ph_no if account is not None else None
+    code = visitor.code(request)
+    if signup.state_of(db, code, now) != "verified":
+        return None
+    return signup.phone_for(db, code)
+
+
+def _refusal(request: Request, db: Session, where: buying.Standing, phone: str) -> HTMLResponse:
+    """The three reasons nobody is charged. Only ever shown for a number they have proved."""
+    owner = where.owner
+    return _page(
+        request,
+        "buy.html",
+        db,
+        refused=where.kind,
+        masked=signup.mask_email((owner.email if owner else None) or ""),
+        pretty_phone=_pretty(phone),
+        other_tail=owner.ph_no[-4:] if owner is not None else "",
+        # A customer from before Google sign-in can only open their shelf from the chat.
+        by_chat=owner is not None and owner.google_sub is None,
+    )
+
+
+def _checkout_page(
+    request: Request,
+    db: Session,
+    where: buying.Standing,
+    phone: str,
+    caller: visitor.Visitor,
+    *,
+    renew: bool,
+    error: str | None = None,
+) -> HTMLResponse:
+    owner = where.owner
+    return _page(
+        request,
+        "checkout.html",
+        db,
+        pretty_phone=_pretty(phone),
+        google_email=caller.email,
+        renew=renew,
+        starts=_date(where.starts) if where.starts else None,
+        ended=_date(owner.paid_until) if owner is not None and where.starts is None else None,
+        error=error,
+    )
+
+
 @router.get("/checkout", response_class=HTMLResponse)
-def checkout(request: Request, db: DbSession, code: str = "") -> Response:
-    """The gate. Nothing unverified gets past here toward a payment.
+def checkout(request: Request, db: DbSession) -> Response:
+    """Step three: what they are about to agree to. Nothing unproved gets past here.
 
     Gating the *start* of checkout rather than provisioning is deliberate: if
-    nothing unverified can reach the payment provider, everything the webhook
-    later sees is verified by construction -- and the webhook stays permissive,
+    nothing unproved can reach the payment provider, everything the webhook
+    later sees is proved by construction -- and the webhook stays permissive,
     because a payment taken and not recorded is the one state worse than an
     unverified signup.
-
-    Four things must hold, and all four are re-checked here rather than
-    trusted from the page that sent them:
-
-    1. somebody is signed in with Google -- the subscription has to belong to
-       an account, and that account is named in the Razorpay notes;
-    2. the code finished verifying;
-    3. **this browser is the one that claimed it.** The polling endpoint is
-       public by design, so a code can be watched by anyone who sees it;
-    4. the number still does not belong to a different Google account. Checked
-       again because minutes have passed since the first check, and the answer
-       can have changed in them.
-
-    Not wired to Razorpay yet. When it is, this is where the subscription is
-    created and the student is handed over; the ``users`` row still comes from
-    the webhook, in the assistant's repository, and not from here.
     """
-    caller = _signed_in(request)
+    return _confirm(request, db, renew=False)
+
+
+@router.get("/renew", response_class=HTMLResponse)
+def renew(request: Request, db: DbSession) -> Response:
+    """The same page for somebody coming back: ended, or cancelled with days left."""
+    return _confirm(request, db, renew=True)
+
+
+def _confirm(request: Request, db: Session, *, renew: bool) -> Response:
+    caller = visitor.google(request)
     if caller is None:
-        return _to_google()
-
+        return _to_google("renew" if renew else "")
     now = datetime.now(tz=UTC)
-    if not code or signup.state_of(db, code, now) != "verified":
-        return _page(
-            request,
-            "buy.html",
-            error="We could not confirm that number. Start again and we'll send a fresh code.",
+    phone = _phone_to_pay_for(request, db, caller, renew, now)
+    if phone is None:
+        return _go("/buy" if renew else "/buy?again=number")
+    where = buying.standing(db, caller, phone, now)
+    if where.kind != "go":
+        if renew:  # paid up: there is nothing to renew
+            return _to_google()
+        return _refusal(request, db, where, phone)
+    if not renew:
+        # Only now, having finished, is the number worth remembering. A half-typed
+        # one is not a fact about anybody.
+        visitor.remember_verified_phone(request, phone, now)
+    return _checkout_page(request, db, where, phone, caller, renew=renew)
+
+
+@router.post("/checkout", response_class=HTMLResponse)
+def begin(
+    request: Request,
+    db: DbSession,
+    razorpay: RazorpayDep,
+    agree: str = Form(default=""),
+    renew: str = Form(default=""),
+) -> Response:
+    """Make the subscription they will approve. Everything ``GET`` checked is checked again."""
+    caller = visitor.google(request)
+    if caller is None:
+        return _to_google("renew" if renew else "")
+    now = datetime.now(tz=UTC)
+    phone = _phone_to_pay_for(request, db, caller, bool(renew), now)
+    if phone is None:
+        return _go("/buy?again=number")
+    where = buying.standing(db, caller, phone, now)
+    if where.kind != "go":
+        return _refusal(request, db, where, phone)
+
+    def again(error: str) -> HTMLResponse:
+        return _checkout_page(
+            request, db, where, phone, caller, renew=bool(renew), error=error
         )
-    if not visitor.holds_code(request, code):
-        # One message for "wrong browser" and "no such code": which it was is
-        # information the caller did not already have.
-        logger.info("refused a verified code claimed by another browser")
-        return _page(
-            request,
-            "buy.html",
-            error="We could not confirm that number. Start again and we'll send a fresh code.",
+
+    if agree != "yes":
+        return again("Tick the box to go on. We can't take a payment without it.")
+    write_to = legal.details().support_email
+    if razorpay is None or (settings.is_prod and not settings.razorpay_plan_id):
+        logger.error("somebody tried to pay and payments are not set up")
+        return again(f"We can't take payments right now. Nothing was charged. Email {write_to}.")
+
+    db.commit()  # give the connection back: the next lines wait on another company
+    try:
+        waiting = visitor.subscription(request)
+        if waiting is not None and (waiting.phone, waiting.starts) == (phone, where.starts):
+            state = razorpay.status(waiting.id)
+            if state in {"authenticated", "active"}:
+                return _go("/done")  # paid in another tab, or before the page came back
+            if state == "created":
+                return _go("/checkout/pay")
+        made = buying.start(db, razorpay, caller, phone, where, now)
+    except RazorpayError as error:
+        logger.error("could not start a subscription", extra={"reason": str(error)})
+        return again("We couldn't reach Razorpay just now. Nothing was charged. Try again.")
+
+    visitor.remember_subscription(request, visitor.Pending(made, phone, where.starts))
+    logger.info("subscription created")
+    return _go("/checkout/pay")
+
+
+@router.get("/checkout/pay", response_class=HTMLResponse)
+def pay(request: Request, db: DbSession) -> Response:
+    """Razorpay's own window, over our page. Refreshing opens the same subscription."""
+    caller = visitor.google(request)
+    waiting = visitor.subscription(request)
+    if caller is None or waiting is None:
+        return _go("/checkout")
+    if visitor.has_paid(request):
+        return _go("/done")
+    return _page(
+        request,
+        "pay.html",
+        db,
+        # Dev has no merchant account, so there is nothing for Razorpay to open.
+        pretend=not settings.razorpay_key_id,
+        subscription_id=waiting.id,
+        starts=_date(waiting.starts) if waiting.starts else None,
+        options={
+            "key": settings.razorpay_key_id,
+            "subscription_id": waiting.id,
+            "name": "SHELF",
+            "description": f"₹{settings.price_paise // 100} a month, cancel any time",
+            "image": f"{settings.site_url.rstrip('/')}{asset('brand/icon-512.png')}",
+            "prefill": {
+                "name": caller.name,
+                "email": caller.email,
+                "contact": f"+{waiting.phone}",
+            },
+            "theme": {"color": "#0B1220"},
+        },
+    )
+
+
+@router.post("/checkout/paid")
+def paid(
+    request: Request,
+    razorpay_payment_id: str = Form(default=""),
+    razorpay_subscription_id: str = Form(default=""),
+    razorpay_signature: str = Form(default=""),
+) -> Response:
+    """The browser says it paid. Razorpay's signature says whether that is true.
+
+    Either way the next page is ``/done``, which asks the database. This only decides
+    whether it says "payment received" or "we can't see a payment yet".
+    """
+    waiting = visitor.subscription(request)
+    if (
+        waiting is not None
+        and waiting.id == razorpay_subscription_id
+        and really_paid(razorpay_payment_id, razorpay_subscription_id, razorpay_signature)
+    ):
+        visitor.remember_paid(request)
+    else:
+        logger.error(
+            "a payment could not be confirmed on the page",
+            extra={"subscription_id": razorpay_subscription_id[:40]},
         )
-
-    phone = signup.phone_for(db, code)
-    if phone is None:  # pragma: no cover - a verified code always has one
-        return _page(request, "buy.html", error="Start again and we'll send a fresh code.")
-
-    conflict = _owner_conflict(request, db, phone, caller)
-    if conflict is not None:
-        return conflict
-
-    # Only now, having finished, is the number worth remembering. A half-typed
-    # one is not a fact about anybody.
-    visitor.remember_verified_phone(request, phone, now)
-    return _page(request, "checkout.html", pretty_phone=_pretty(phone))
+    return _go("/done")
 
 
 @router.get("/done", response_class=HTMLResponse)
-def done(request: Request) -> HTMLResponse:
-    """Where the payment provider returns them. Deliberately promises nothing.
+def done(request: Request, db: DbSession) -> HTMLResponse:
+    """After paying. Says "you're in" only once access exists.
 
-    Access is granted by the webhook, not by this page being reached, so the
-    copy says "setting up" rather than "you're in" -- the two are seconds apart
-    and occasionally are not.
+    Access is granted by the webhook, seconds after the payment and occasionally minutes.
+    The assistant answers a number it does not know with silence, so the WhatsApp button
+    appears when it will be answered and not before.
     """
-    number = settings.whatsapp_display_number or ""
+    waiting = visitor.subscription(request)
+    paid = visitor.has_paid(request)
+    # Starting later means they already have access, so only the payment is in question.
+    starts = waiting.starts if waiting is not None else None
+    ready = paid if starts is not None else _has_access(request, db)
+    number = settings.whatsapp_display_number
     return _page(
         request,
         "done.html",
-        display_number=_pretty(number) or "93806 51594",
-        whatsapp_url=f"https://wa.me/{number}" if number else "",
+        db,
+        ready=ready,
+        paid=paid,
+        subscription_id=waiting.id if waiting else "",
+        starts=_date(starts) if starts is not None else None,
+        display_number=_pretty(number),
+        whatsapp_url=f"https://wa.me/{number}?text=Hi" if number else "",
     )
+
+
+@router.get("/done/state")
+def done_state(request: Request, db: DbSession) -> dict[str, bool]:
+    """What /done polls. About the caller's own account and nobody else's."""
+    return {"ready": _has_access(request, db)}
+
+
+def _has_access(request: Request, db: Session) -> bool:
+    caller = visitor.google(request)
+    return caller is not None and buying.has_access(db, caller, datetime.now(tz=UTC))
 
 
 # --- the published policies -----------------------------------------------
@@ -352,28 +518,47 @@ def done(request: Request) -> HTMLResponse:
 
 
 @router.get("/terms", response_class=HTMLResponse)
-def terms(request: Request) -> HTMLResponse:
-    return _page(request, "terms.html")
+def terms(request: Request, db: DbSession) -> HTMLResponse:
+    return _page(request, "terms.html", db)
 
 
 @router.get("/privacy", response_class=HTMLResponse)
-def privacy(request: Request) -> HTMLResponse:
-    return _page(request, "privacy.html")
+def privacy(request: Request, db: DbSession) -> HTMLResponse:
+    return _page(request, "privacy.html", db)
 
 
 @router.get("/refunds", response_class=HTMLResponse)
-def refunds(request: Request) -> HTMLResponse:
-    return _page(request, "refunds.html")
+def refunds(request: Request, db: DbSession) -> HTMLResponse:
+    return _page(request, "refunds.html", db)
 
 
 @router.get("/cancel", response_class=HTMLResponse)
-def cancel(request: Request) -> HTMLResponse:
-    return _page(request, "cancel.html")
+def cancel(request: Request, db: DbSession) -> HTMLResponse:
+    return _page(request, "cancel.html", db)
 
 
 @router.get("/contact", response_class=HTMLResponse)
-def contact(request: Request) -> HTMLResponse:
-    return _page(request, "contact.html")
+def contact(request: Request, db: DbSession) -> HTMLResponse:
+    return _page(request, "contact.html", db)
+
+
+def open_elsewhere(request: Request, app: str, to: str) -> HTMLResponse:
+    """Shown instead of Google when we are inside another app's browser (``shelf.inapp``)."""
+    origin = (settings.site_url or str(request.base_url)).rstrip("/")
+    link = f"{origin}/auth/google" + (f"?to={to}" if to else "")
+    android = "android" in request.headers.get("user-agent", "").lower()
+    bare = link.split("://", 1)[-1]
+    return _page(
+        request,
+        "elsewhere.html",
+        app=app,
+        link=link,
+        # Chrome's own way of being opened from inside another Android app.
+        chrome=f"intent://{bare}#Intent;scheme=https;package=com.android.chrome;end"
+        if android
+        else "",
+        anyway="/auth/google?anyway=1" + (f"&to={to}" if to else ""),
+    )
 
 
 @router.get("/robots.txt", response_class=PlainTextResponse)
@@ -384,7 +569,7 @@ def robots() -> str:
     stops a crawler from spending requests on pages that answer it a sign-in
     prompt, and keeps sign-up URLs carrying a code out of any index.
     """
-    disallow = ("/files", "/f/", "/verify", "/checkout")
+    disallow = ("/files", "/f/", "/buy", "/verify", "/checkout", "/renew", "/done")
     return "\n".join(["User-agent: *", *(f"Disallow: {path}" for path in disallow), ""])
 
 

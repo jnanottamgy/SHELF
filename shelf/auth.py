@@ -6,7 +6,7 @@ real* lives in ``shelf.google``; what lives here is what the browser is
 allowed to do with the answer.
 
 **Signing in is not the same as being allowed in.** The callback ends in one
-of exactly two places, and which one is decided by the database, never by the
+of three places, and which one is decided by the database, never by the
 token:
 
 - Google's ``sub`` matches a ``users`` row that is entitled (grace included)
@@ -14,9 +14,8 @@ token:
 - anything else -> the Google details go in the signed cookie and they land on
   the welcome page with Buy now.
 
-A student who paid, lapsed, and signs in again is the second case. They are a
-real person with a real Google account and no current subscription, and the
-page that serves them is the pitch, not the dashboard.
+- a student who paid and has lapsed is a third: ``/renew``, which says when their plan
+  ended and takes the next payment. The pitch would read as if we had forgotten them.
 
 **There is no ``next`` parameter**, deliberately. ``to`` is a word looked up in
 ``sessions.LANDINGS``, not an address, and a word that is not there means the
@@ -31,11 +30,12 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
-from shelf import sessions, visitor
+from shelf import inapp, sessions, visitor
 from shelf.config import settings
 from shelf.db import DbSession
 from shelf.google import GoogleDep, GoogleError, new_secret
 from shelf.models import User
+from shelf.site import open_elsewhere
 
 logger = logging.getLogger(__name__)
 
@@ -71,12 +71,17 @@ def _cookie(response: Response, session_id: str) -> None:
 
 
 @router.get("/auth/google")
-def google_start(request: Request, google: GoogleDep, to: str = "") -> Response:
+def google_start(
+    request: Request, google: GoogleDep, to: str = "", anyway: str = ""
+) -> Response:
     """Send them to Google, having first written down that we did.
 
     ``state`` and ``nonce`` are generated here and stored in the signed cookie.
     Both are required back. See ``shelf.google`` for what each one refuses.
     """
+    app = inapp.app_name(request.headers.get("user-agent", ""))
+    if app is not None and not anyway:
+        return open_elsewhere(request, app, to if to in sessions.LANDINGS else "")
     state, nonce = new_secret(), new_secret()
     visitor.start_oauth(request, state, nonce, to if to in sessions.LANDINGS else "")
     url = google.authorization_url(
@@ -129,9 +134,12 @@ def google_callback(
 
     now = datetime.now(tz=UTC)
     student = db.scalar(select(User).where(User.google_sub == identity.sub))
-    if student is None or not _entitled(student, now):
-        # Known face, no subscription. The pitch, not the dashboard.
+    if student is None:
+        # Nobody we know yet. The pitch, not the dashboard.
         return RedirectResponse(url="/", status_code=303)
+    if not _entitled(student, now):
+        # A customer whose plan is over is told so, and can start again from there.
+        return RedirectResponse(url="/renew", status_code=303)
 
     session_id = sessions.sign_in(db, student.id, now)
     db.commit()

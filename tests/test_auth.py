@@ -96,10 +96,10 @@ class TestTheSignInRoutes:
 
         assert response.headers["location"] == "/files"
 
-    def test_a_lapsed_student_gets_the_pitch_not_the_dashboard(
+    def test_a_lapsed_student_is_told_it_ended_not_shown_the_dashboard(
         self, web: TestClient, db_session: Session, google: FakeGoogle
     ) -> None:
-        """A real account with no current subscription is not a way in."""
+        """A real account with no current subscription is not a way in, and not a stranger."""
         long_gone = datetime.now(tz=UTC) - timedelta(days=settings.grace_days + 30)
         make_student(db_session, google_sub=SUB, paid_until=long_gone)
         google.identity_to_return = GoogleIdentity(SUB, "asha@gmail.com", "Asha", "")
@@ -107,7 +107,7 @@ class TestTheSignInRoutes:
 
         response = web.get(f"/auth/google/callback?code=ok&state={state}")
 
-        assert response.headers["location"] == "/"
+        assert response.headers["location"] == "/renew"
         assert not response.cookies.get(sessions.COOKIE)
 
     def test_an_unknown_google_account_gets_the_pitch(

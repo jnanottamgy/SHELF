@@ -1,6 +1,6 @@
 """A cap on how often one caller may claim a number.
 
-``/verify`` is unauthenticated and writes a row. Nobody can be spammed by it --
+``/verify`` writes a row for anybody signed in with Google. Nobody can be spammed by it --
 the assistant never messages a claimed number, which is the whole direction of
 the handshake -- and the sweep clears expired rows. What is unbounded is the
 writing: one script can fill ``signup_codes`` with other people's numbers as
@@ -13,8 +13,8 @@ protection rather than a promise. The honest framing is that this stops a
 single careless or curious person, not a distributed attempt; the latter wants
 a rate limit at the edge, which is a Cloudflare setting and not code.
 
-Two keys per attempt, both capped: the caller's address, and the number being
-claimed. The second is what stops one address cycling through a college's
+Three keys per attempt: the caller's address, their Google account, and the number
+being claimed. The account is what stops one person cycling through a college's
 numbering block, and it is the one that matters -- a claimed number is a row
 with somebody's real phone in it.
 """
@@ -52,6 +52,10 @@ class Throttle:
         self._hits.pop(key, None)
 
 
-#: Generous for a person, useless for a script. A student who mistypes their
-#: number three times and reloads still gets through.
+#: Per Google account and per number. Generous for a person, useless for a script: a
+#: student who mistypes their number three times and reloads still gets through.
 claims = Throttle(limit=8, window_seconds=60 * 10)
+
+#: Per address, and far looser. A hostel shares one, and at 8 the ninth student on its
+#: Wi-Fi was told to wait. The account cap above is the one with teeth.
+addresses = Throttle(limit=300, window_seconds=60 * 10)

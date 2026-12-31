@@ -36,8 +36,8 @@
     <details class="fallback">
       <summary>WhatsApp didn't open?</summary>
       <p>Open a chat with <strong class="num">+91 {{ display_number }}</strong> yourself and
-        send exactly <strong class="num">{{ code }}</strong>. The code expires in
-        {{ expires_minutes }} minutes. Reload this page to get a new one.</p>
+        send <strong class="num">{{ code }}</strong>. The code expires in
+        {{ expires_minutes }} minutes.</p>
     </details>
     <p class="hint">Wrong number? <a href="/buy?change=1">Start again</a>.</p>
   </div>
@@ -62,7 +62,7 @@
         verified.hidden = false;
         // The page owns the next step, so the student never has to come back
         // and find it themselves.
-        setTimeout(function () { window.location.assign("/checkout?code=" + code); }, 900);
+        setTimeout(function () { window.location.assign("/checkout"); }, 900);
       } else if (state === "expired") {
         stop = true;
         waiting.hidden = true;

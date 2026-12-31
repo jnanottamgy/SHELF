@@ -43,6 +43,8 @@ _GOOGLE = "google"
 _PHONE = "verified_phone"
 _PHONE_AT = "verified_phone_at"
 _CODE = "verify_code"
+_SUBSCRIPTION = "subscription"
+_PAID = "paid"
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,21 @@ def take_oauth(request: Request) -> tuple[str | None, str | None, str]:
     )
 
 
+@dataclass(frozen=True)
+class Pending:
+    """A subscription made for this browser, waiting to be approved at Razorpay."""
+
+    id: str
+    phone: str
+    starts: datetime | None
+
+
 def remember_google(request: Request, *, sub: str, email: str, name: str, picture: str) -> None:
+    before = google(request)
+    if before is not None and before.sub != sub:
+        # Somebody else at the same browser. What the last person proved is not theirs.
+        for key in (_CODE, _PHONE, _PHONE_AT, _SUBSCRIPTION, _PAID):
+            request.session.pop(key, None)
     request.session[_GOOGLE] = {"sub": sub, "email": email, "name": name, "picture": picture}
 
 
@@ -109,23 +125,53 @@ def remember_code(request: Request, code: str) -> None:
     request.session[_CODE] = code
 
 
-def holds_code(request: Request, code: str) -> bool:
-    """Did *this* browser claim that code?
+def code(request: Request) -> str:
+    """The code *this* browser claimed, or "".
 
-    The polling endpoint is keyed by the code, so anyone who sees the code can
-    watch it. Letting them *act* on it is the part that must not happen: the
-    number is proved by a WhatsApp message, and the browser that gets to spend
-    that proof should be the one that started it.
+    Checkout reads it from here and never from the address. The polling endpoint is keyed
+    by the code, so anyone who sees the code can watch it. Letting them *act* on it is the
+    part that must not happen: the number is proved by a WhatsApp message, and the browser
+    that gets to spend that proof should be the one that started it.
     """
     stored = request.session.get(_CODE)
-    return isinstance(stored, str) and stored == code
+    return stored if isinstance(stored, str) else ""
 
 
 def remember_verified_phone(request: Request, phone: str, now: datetime) -> None:
-    """Only ever called once a number has actually finished verifying."""
+    """Only ever called once a number has actually finished verifying. The code stays, so
+    refreshing the payment page does not send anybody back to step one."""
     request.session[_PHONE] = phone
     request.session[_PHONE_AT] = now.isoformat()
-    request.session.pop(_CODE, None)
+
+
+def remember_subscription(request: Request, pending: Pending) -> None:
+    """So a second press, or a second tab, pays for the same subscription and not another."""
+    request.session[_SUBSCRIPTION] = {
+        "id": pending.id,
+        "phone": pending.phone,
+        "starts": pending.starts.isoformat() if pending.starts else "",
+    }
+    request.session.pop(_PAID, None)
+
+
+def subscription(request: Request) -> Pending | None:
+    raw = request.session.get(_SUBSCRIPTION)
+    if not isinstance(raw, dict):
+        return None
+    try:
+        starts = datetime.fromisoformat(raw["starts"]) if raw["starts"] else None
+        return Pending(id=str(raw["id"]), phone=str(raw["phone"]), starts=starts)
+    except (KeyError, TypeError, ValueError):
+        return None  # a cookie we cannot read is a cookie we do not trust
+
+
+def remember_paid(request: Request) -> None:
+    """Razorpay signed this browser's payment. Decides what a page says, never access."""
+    request.session[_PAID] = True
+
+
+def has_paid(request: Request) -> bool:
+    return request.session.get(_PAID) is True
 
 
 def verified_phone(request: Request, now: datetime) -> str | None:

@@ -2,20 +2,37 @@
 {% import "_icons.html" as icon %}
 {% block title %}Your WhatsApp number · SHELF{% endblock %}
 {% block body %}
-{# Step one of three: which number the assistant should file for. The number is
-   proved before anybody is charged, and one that already belongs to a different
-   Google account goes to a human instead of a dead end. #}
+{# Step one of three: which number the assistant should file for. The refusals are only
+   reached from checkout, once the number is proved: saying them here would tell anybody
+   whether a stranger uses SHELF. The box takes 20 characters, because "+91 98765 43210"
+   is 15 and cutting it left a different, valid number. #}
 <main class="wrap duo">
   <div>
-    {% if taken %}
+    {% if refused == "theirs" %}
       <h1>That number is on another account.</h1>
       <p class="lead">{{ pretty_phone }} already has SHELF, signed in with
         <strong>{{ masked }}</strong>. Sign in with that account and everything
         will be where you left it.</p>
       <a class="btn btn-full" href="/auth/google">Sign in with a different Google account</a>
-      <p class="hint">Lost access to that Google account, or to that number? Email
-        <strong>{{ d.support_email }}</strong> and a person will sort it out.
-        We reply within 24 hours.</p>
+      <p class="hint">Lost access to that Google account, or just got this number? Email
+        <strong>{{ d.support_email }}</strong> and a person will sort it out.</p>
+    {% elif refused == "moved" %}
+      <h1>You already have SHELF.</h1>
+      <p class="lead">This Google account is on the number ending
+        <strong>{{ other_tail }}</strong>. Nothing was charged.</p>
+      <a class="btn btn-full" href="/auth/google">Open my shelf</a>
+      <p class="hint">Changed your number? Email <strong>{{ d.support_email }}</strong> and we will
+        move everything to {{ pretty_phone }}. Paying again would start an empty shelf.</p>
+    {% elif refused == "paid" %}
+      <h1>That number already has SHELF.</h1>
+      <p class="lead">{{ pretty_phone }} is paid up, so there is nothing to buy.
+        Nothing was charged.</p>
+      {% if by_chat and whatsapp_url %}
+        <a class="btn btn-full" href="{{ whatsapp_url }}?text=my%20files">{{ icon.i("chat") }}Open it from WhatsApp</a>
+        <p class="hint">Send “my files” and SHELF replies with a link that signs you in.</p>
+      {% else %}
+        <a class="btn btn-full" href="/auth/google">Open my shelf</a>
+      {% endif %}
     {% else %}
       <div class="steps" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
       <p class="stepline">Step 1 of 3</p>
@@ -37,19 +54,19 @@
         <p class="hint"><a href="/buy?change=1">Use a different number</a></p>
       {% endif %}
 
-      {% if not remembered or request.query_params.get('change') %}
+      {% if not remembered or error or request.query_params.get('change') %}
         <form class="start" method="post" action="/verify">
           <label for="phone">Your WhatsApp number</label>
           <div class="field">
             <span class="cc">+91</span>
             <input id="phone" name="phone" inputmode="numeric" autocomplete="tel-national"
-                   placeholder="98765 43210" maxlength="13" value="{{ phone or '' }}" required>
+                   placeholder="98765 43210" maxlength="20" value="{{ phone or '' }}" required>
           </div>
           <button class="btn btn-full" type="submit" style="margin-top:12px">Verify this number</button>
         </form>
       {% endif %}
     {% endif %}
   </div>
-  <img class="art" src="{{ asset('brand/scenes/' ~ ('ask' if taken else 'filed') ~ '-dark.svg') }}" alt="" width="232" height="180">
+  <img class="art" src="{{ asset('brand/scenes/' ~ ('ask' if refused else 'filed') ~ '-dark.svg') }}" alt="" width="232" height="180">
 </main>
 {% endblock %}
