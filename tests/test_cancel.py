@@ -24,6 +24,7 @@ from shelf.library import IST
 from shelf.models import Cancellation, User
 from shelf.razorpay import FakeRazorpay, HttpRazorpay, RazorpayError, Refused, get_razorpay
 from tests.conftest import issue_link, make_student, sign_in
+from tests.test_preflight import FILLED
 
 ACCOUNT = "/files/account"
 CANCEL = "/files/account/cancel"
@@ -290,11 +291,8 @@ class TestWithoutTheKeys:
     ) -> None:
         """It has to be up before Razorpay approves the account the keys come from."""
         monkeypatch.setattr(preflight.logger.parent, "propagate", True)
-        config = Settings(
-            database_url="postgresql+psycopg://u:p@localhost/db", app_env="prod",
-            session_secret="s", google_client_id="c", google_client_secret="s",
-            site_url="https://shelf.example", razorpay_key_id="", razorpay_key_secret="",
-        )
+        unkeyed = {**FILLED, "app_env": "prod", "razorpay_key_id": "", "razorpay_key_secret": ""}
+        config = Settings(**unkeyed)  # type: ignore[arg-type]
 
         preflight.check(config)
 
