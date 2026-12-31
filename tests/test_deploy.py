@@ -54,9 +54,10 @@ class TestTheImage:
         assert pinned[1] == tested[1]
 
     @pytest.mark.skipif(shutil.which("sh") is None, reason="the image's command needs a shell")
-    def test_a_refusal_is_said_once_and_stops(self, tmp_path: Path) -> None:
+    def test_a_refusal_says_everything_once_and_stops(self, tmp_path: Path) -> None:
         """With two workers uvicorn replaces each one that dies. A refused start refused for
-        ever, and the container looked as though it was running."""
+        ever, and the container looked as though it was running. It also said half: the
+        second list was only seen after the first was filled in."""
         command = json.loads(DOCKERFILE.rpartition("\nCMD ")[2])
         bare = {
             "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
@@ -68,8 +69,11 @@ class TestTheImage:
         ended = subprocess.run(
             command, env=bare, cwd=tmp_path, capture_output=True, text=True, timeout=30
         )
+        said = ended.stdout + ended.stderr
         assert ended.returncode == 1
-        assert (ended.stdout + ended.stderr).count("Refusing to start") == 1
+        assert said.count("  GRIEVANCE_OFFICER") == 1
+        assert said.count("  - R2_BUCKET_NAME") == 1
+        assert "Traceback" not in said
 
 
 class TestTheScan:

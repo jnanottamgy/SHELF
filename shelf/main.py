@@ -49,10 +49,23 @@ configure_logging()
 # Before the app exists: it hooks into the framework as the app is built.
 configure_error_tracking()
 
-# Refuses to start a production site whose policy pages would name nobody.
-legal.check()
-# ...or one that would sign its visitor cookies with the placeholder below.
-preflight.check()
+
+def _refuse_unless_ready() -> None:
+    """Stop here if this is production and a policy page would name nobody, or a cookie would
+    be signed with the placeholder below. Both lists together: a deploy costs minutes, and
+    finding the second after fixing the first costs another.
+    """
+    reasons = []
+    for check in (legal.check, preflight.check):
+        try:
+            check()
+        except (legal.IncompletePolicies, preflight.Misconfigured) as refused:
+            reasons.append(str(refused))
+    if reasons:
+        raise SystemExit("\n\n".join(reasons))
+
+
+_refuse_unless_ready()
 
 logger = logging.getLogger(__name__)
 
