@@ -9,14 +9,22 @@ most common write-once-read-many action, and every other provider bills it.
 
 ``storage_ref`` is the **key**, never a URL. Signed URLs expire and endpoints get
 migrated; a key stays true, and the row outlives both.
+
+A file is **opened, not read**. WhatsApp lets a student send 100 MB, and four of those
+held in memory at once is a dead worker, so what a browser is given leaves here a chunk
+at a time.
 """
 
+import io
 import logging
+import os
 import uuid
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from functools import lru_cache
 from mimetypes import guess_extension
 from pathlib import Path
-from typing import Annotated, Protocol
+from typing import Annotated, Any, BinaryIO, Protocol
 
 import boto3
 from botocore.config import Config
@@ -28,10 +36,76 @@ from shelf.config import settings
 logger = logging.getLogger(__name__)
 
 STORAGE_TIMEOUT_SECONDS = 20
+#: How much of one file is in memory at a time.
+CHUNK = 256 * 1024
+#: Files on their way out at once before boto3 stops keeping connections to reuse.
+CONNECTIONS = 50
 
 
 class StorageError(RuntimeError):
     """Put or get failed. The turn decides what to tell the student."""
+
+
+class OutOfRange(Exception):
+    """Asked for a part that starts after the file ends. ``size`` is what there is."""
+
+    def __init__(self, size: int) -> None:
+        super().__init__(f"only {size} bytes")
+        self.size = size
+
+
+@dataclass(frozen=True)
+class ByteRange:
+    """Part of a file, the way a browser asks: from ``first`` to ``last``, either end open.
+
+    With no ``first``, ``last`` counts back from the end: the last 500 bytes, not byte 500.
+    """
+
+    first: int | None
+    last: int | None
+
+    def within(self, size: int) -> tuple[int, int]:
+        """The first and last byte to send, for a file this long."""
+        end = size - 1
+        if self.first is None:
+            start = max(size - (self.last or 0), 0)
+        else:
+            start = self.first
+            end = end if self.last is None else min(self.last, end)
+        if start > end:
+            raise OutOfRange(size)
+        return start, end
+
+    def __str__(self) -> str:
+        ends = ("" if end is None else str(end) for end in (self.first, self.last))
+        return f"bytes={'-'.join(ends)}"
+
+
+@dataclass(frozen=True)
+class Opened:
+    """A file that is there and has not been read yet. Whoever opens one closes it."""
+
+    size: int  # all of it, whatever part was asked for
+    first: int
+    length: int
+    partial: bool
+    chunks: Iterator[bytes]
+    close: Callable[[], object]
+
+
+def _opened(file: BinaryIO, size: int, part: ByteRange | None) -> Opened:
+    """The two stand-ins, which can seek, unlike an HTTP body."""
+    first, last = part.within(size) if part else (0, size - 1)
+    length = last - first + 1
+    file.seek(first)
+
+    def chunks() -> Iterator[bytes]:
+        left = length
+        while left and (chunk := file.read(min(CHUNK, left))):
+            left -= len(chunk)
+            yield chunk
+
+    return Opened(size, first, length, part is not None, chunks(), file.close)
 
 
 def build_key(user_id: int, mime_type: str | None) -> str:
@@ -52,6 +126,12 @@ class ObjectStore(Protocol):
 
     def get(self, key: str) -> bytes:
         """Fetch bytes back for a retrieval."""
+        ...
+
+    def open(self, key: str, part: ByteRange | None = None) -> Opened:
+        """The same bytes, a chunk at a time. Whatever is wrong is raised here, before the
+        first one, while there is still a page to show instead.
+        """
         ...
 
     def delete(self, key: str) -> None:
@@ -80,6 +160,7 @@ class R2Store:
                 connect_timeout=STORAGE_TIMEOUT_SECONDS,
                 read_timeout=STORAGE_TIMEOUT_SECONDS,
                 retries={"max_attempts": 3, "mode": "standard"},
+                max_pool_connections=CONNECTIONS,
             ),
         )
 
@@ -99,6 +180,40 @@ class R2Store:
         except (BotoCoreError, ClientError) as error:
             raise StorageError(f"get failed for {key}") from error
         return body
+
+    def open(self, key: str, part: ByteRange | None = None) -> Opened:
+        asked = {"Range": str(part)} if part else {}
+        try:
+            response = self._client.get_object(Bucket=self._bucket, Key=key, **asked)
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") == "InvalidRange":
+                raise OutOfRange(self._size(key)) from error
+            raise StorageError(f"open failed for {key}") from error
+        except BotoCoreError as error:
+            raise StorageError(f"open failed for {key}") from error
+
+        length: int = response["ContentLength"]
+        # "bytes 0-1023/146515", and absent when the whole object came back.
+        span: str | None = response.get("ContentRange")
+        first, size = 0, length
+        if span:
+            sent, _, total = span.removeprefix("bytes ").partition("/")
+            first, size = int(sent.partition("-")[0]), int(total)
+        body = response["Body"]
+        return Opened(size, first, length, bool(span), self._chunks(key, body), body.close)
+
+    def _chunks(self, key: str, body: Any) -> Iterator[bytes]:
+        try:
+            yield from body.iter_chunks(CHUNK)
+        except BotoCoreError as error:
+            raise StorageError(f"lost {key} part way through") from error
+
+    def _size(self, key: str) -> int:
+        try:
+            size: int = self._client.head_object(Bucket=self._bucket, Key=key)["ContentLength"]
+        except (BotoCoreError, ClientError) as error:
+            raise StorageError(f"open failed for {key}") from error
+        return size
 
     def delete(self, key: str) -> None:
         # S3 DELETE is already idempotent -- a missing key is a 204, not a 404.
@@ -129,6 +244,10 @@ class MemoryStore:
             return self.objects[key]
         except KeyError as error:
             raise StorageError(f"no object at {key}") from error
+
+    def open(self, key: str, part: ByteRange | None = None) -> Opened:
+        data = self.get(key)
+        return _opened(io.BytesIO(data), len(data), part)
 
     def delete(self, key: str) -> None:
         self.objects.pop(key, None)
@@ -161,6 +280,17 @@ class DiskStore:
             return self._path(key).read_bytes()
         except OSError as error:
             raise StorageError(f"no object at {key}") from error
+
+    def open(self, key: str, part: ByteRange | None = None) -> Opened:
+        try:
+            file = self._path(key).open("rb")
+        except OSError as error:
+            raise StorageError(f"no object at {key}") from error
+        try:
+            return _opened(file, os.fstat(file.fileno()).st_size, part)
+        except OutOfRange:
+            file.close()
+            raise
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)

@@ -22,21 +22,19 @@ import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from shelf import cancellation, categories, sessions
+from shelf import cancellation, categories, download, sessions
 from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
 from shelf.library import IST, LibraryRepository
 from shelf.models import Resource, User
-from shelf.naming import filename_for
 from shelf.razorpay import RazorpayDep, RazorpayError
-from shelf.storage import StorageError, StoreDep
+from shelf.storage import OutOfRange, StorageError, StoreDep
 
 logger = logging.getLogger(__name__)
 
@@ -55,10 +53,6 @@ WEEK = 7
 #: Results one search returns. Higher than the bot's ten: a page can show a list
 #: without the length itself being the problem.
 SEARCH_LIMIT = 60
-
-#: Rendered inline instead of downloaded. Everything else is handed over as a
-#: file, because guessing wrong means a browser rendering a PDF as text.
-INLINE_TYPES = ("image/", "application/pdf", "text/plain")
 
 
 class NotSignedIn(Exception):
@@ -568,6 +562,10 @@ def open_file(
     erasure had removed every row that mentioned it. Proxying keeps the same
     check on every byte handed over, and R2's egress to us is free, so what it
     costs is one request's worth of the site's own bandwidth.
+
+    The checks finish before the first byte leaves, and so does this request's hold on
+    the database. A 100 MB file on college wifi takes minutes, and fifteen students
+    doing that would otherwise be every connection there is.
     """
     found = LibraryRepository(db).resource(student.id, resource_id)
     if found is None:
@@ -576,8 +574,11 @@ def open_file(
     if not found.storage_ref:
         return _page(request, "note.html", **_shell(request, db, student, note=found))
 
+    db.commit()
     try:
-        payload = store.get(found.storage_ref)
+        opened = store.open(found.storage_ref, download.part_asked_for(request, found))
+    except OutOfRange as past:
+        return download.out_of_range(past.size)
     except StorageError:
         logger.exception("could not read a stored object for the website")
         return _page(
@@ -588,24 +589,7 @@ def open_file(
             hint="Ask the assistant for it. It may still be able to send it.",
             whatsapp_url=settings.whatsapp_chat_url,
         )
-
-    name = filename_for(found)
-    mime = found.mime_type or "application/octet-stream"
-    inline = any(mime.startswith(kind) for kind in INLINE_TYPES)
-    return Response(
-        content=payload,
-        media_type=mime,
-        headers={
-            # RFC 5987: the plain filename= is ASCII-only and a student's own
-            # words are routinely not, so both forms go out.
-            "Content-Disposition": (
-                f"{'inline' if inline else 'attachment'}; "
-                f'filename="{name.encode("ascii", "ignore").decode() or "file"}"; '
-                f"filename*=UTF-8''{quote(name)}"
-            ),
-            "Cache-Control": "private, max-age=0, no-store",
-        },
-    )
+    return download.send(found, opened)
 
 
 def _missing(request: Request, db: DbSession, student: User) -> HTMLResponse:
