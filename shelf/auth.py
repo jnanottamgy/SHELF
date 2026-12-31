@@ -141,6 +141,8 @@ def google_callback(
         # A customer whose plan is over is told so, and can start again from there.
         return RedirectResponse(url="/renew", status_code=303)
 
+    # This browser's old session goes first, or signing in twice uses up both devices.
+    sessions.sign_out(db, request.cookies.get(sessions.COOKIE))
     session_id = sessions.sign_in(db, student.id, now)
     db.commit()
     response = RedirectResponse(url=sessions.landing(to), status_code=303)

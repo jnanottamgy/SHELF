@@ -57,7 +57,7 @@ hand out access. See [Signing up](#signing-up).
 **It holds no Meta token and no LLM key.** Not because they are guarded, but
 because they are absent — this service sends no messages and calls no model. A
 process that cannot reach Meta cannot leak a Meta token. **It does hold
-Razorpay's keys**, and uses them only to stop a subscription. Razorpay's keys
+Razorpay's keys**, and uses them to start a subscription and to stop one. Razorpay's keys
 are not limited to that, so they are the secret here most worth protecting.
 
 ---
@@ -89,10 +89,16 @@ Polling is keyed by the **code**, never by the number. Someone holding a code
 was given it by this page, so asking about it tells them nothing new; keying
 it by number would make it a way to ask whether a stranger is signing up.
 
-`/checkout` is the gate: nothing unverified gets past it toward a payment
-provider. Everything the webhook later sees is therefore verified by
+`/checkout` is the gate: nothing unproved gets past it toward a payment
+provider. Everything the webhook later sees is therefore proved by
 construction, and the webhook stays permissive — a payment taken and not
 recorded is the one state worse than an unverified signup.
+
+Each step ends in a redirect, so refreshing shows the same page and the same
+code. Once proved, a number stays proved for half an hour, long enough to find
+a card. The assistant's reply names the Google account the number is about to
+join, and STOP in the chat undoes it by deleting the row, which is why checkout
+asks the database every time and never its own cookie.
 
 The code alphabet and TTL are **this repository's** choice. The assistant does
 not validate against them, deliberately: a validator there that disagreed with
@@ -108,11 +114,16 @@ login form of our own: Google says who somebody is, and `users.google_sub` —
 Google's *permanent* account id, never the email, which a student can change —
 is what a sign-in is matched against.
 
-**Signing in is not being allowed in.** The callback ends in exactly one of two
-places, decided by the database and never by the token: an entitled `users` row
-with that `google_sub` gets a session and `/files`; anything else — unknown
-account, lapsed subscription, never bought — gets the welcome page with Buy
-now. A real Google account is not a subscription.
+**Signing in is not being allowed in.** The callback ends in one of three places,
+decided by the database and never by the token: an entitled `users` row with that
+`google_sub` gets a session and `/files`; one whose plan is over gets `/renew`, which
+says when it ended; anybody else gets the welcome page with Buy now. A real Google
+account is not a subscription.
+
+**Not from inside another app.** Google refuses to sign anybody in from Instagram's or
+Facebook's own browser. `/auth/google` recognises those and says to open Chrome or Safari
+first, with a link to go on anyway, because the list is a guess about somebody else's app
+(`shelf/inapp.py`).
 
 Three checks stand between a caller and a session, and they fail separately:
 
@@ -190,45 +201,60 @@ when", and it has to match the assistant's, whose sweep is what does the deletin
 
 ## Buying
 
-Google first, then the number, then the payment — and the number is proved
-before anybody is charged. The assistant answers an unknown number with
-silence, so a payment taken against a mistyped one is invisible from every
-direction: no bounce, no error, nothing until the student gives up.
+Google first, then the number, then the payment.
 
-`/buy` and `/verify` are **behind sign-in**, which is not ceremony. The number
-step answers "is this number already a customer", and leaving it open makes it
-a way to ask that about any number in India. Requiring an account does not make
-enumeration impossible; it makes it attributable and rate-limitable, and the
-throttle now keys on the Google account as well as the address and the number.
+```
+/buy            which WhatsApp number
+/verify         the code to send, and a page that waits for it
+/checkout       who it is for, ₹89 a month, when the first payment is, one empty box
+/checkout/pay   Razorpay's own window, over our page
+/done           "you're in", once that is true
+/renew          the same checkout for somebody coming back
+```
 
-Four things are re-checked at `/checkout`, none of them trusted from the page
-that sent them:
+**Nothing here gives access.** Checkout creates the subscription and hands the student to
+Razorpay. Razorpay tells the assistant's payment webhook, the only thing that writes
+`users`, from Razorpay's own dates.
 
-1. somebody is signed in — the subscription belongs to an account, and that
-   account is named in the Razorpay notes;
-2. the code finished verifying;
-3. **this browser is the one that claimed it.** The polling endpoint is public
-   by design (keyed by the code), so a code can be watched by anyone who sees
-   it; spending it has to stay with the browser that started the claim;
-4. the number still does not belong to a different Google account — checked
-   again because minutes have passed and the answer can have changed.
+**The number step says the same thing for every number.** Whether one already has an
+account comes out at checkout, once it is proved; saying it earlier would let anybody with
+a Google account ask that about any phone in India. The limits are 8 tries in ten minutes
+for an account and for a number, and 300 for an address, because a hostel shares one.
 
-A number owned by **another** Google account shows a masked hint
-(`a•••@gmail.com`) and a support address: enough for the right person to
-recognise their own account, not enough for the wrong person to learn a new
-one. A number owned by **the same** account is not a conflict — that is a
-student signing in from a browser we have not seen.
+What `/checkout` decides (`shelf/checkout.py`), asked again when the button is pressed:
 
-**A row with `google_sub` NULL is not a conflict either.** Every customer
-predating Google sign-in has one, and telling them their own number belongs to
-a stranger would be both wrong and a dead end. They get the plain "you already
-have this" message pointing at the assistant. *Open:* linking an existing row
-to a Google account has no flow yet, so a pre-Google customer cannot sign in
-to the website on their own.
+| The number, or this Google account | What happens |
+|---|---|
+| belongs to a different Google account | a masked hint (`a•••@gmail.com`) and a person to write to |
+| this account already has SHELF on another number | told so, and nothing sold: it would be a shelf nobody could open |
+| is paid up | nothing to buy |
+| has lapsed, or was never a customer | starts today |
+| cancelled, with days left | starts when those days end, so nobody pays twice for one week |
 
-Only a number that **finished** verifying is remembered, for
-`VERIFIED_PHONE_DAYS`, and only in the signed cookie — a half-typed number is
-not a fact about anybody, and somebody who never pays leaves no row behind.
+A row with no `google_sub` is a customer from before Google sign-in, not somebody else's.
+Paying joins it to the account that proved the number.
+
+**One box, and it starts empty:** 18 or older, the terms and privacy policy, ₹89 every
+month, WhatsApp messages. When it was ticked and which policies were in force travel in the
+subscription's notes, because nothing about a visitor is stored before they pay.
+
+**Never twice.** Pressing the button again, or in another tab, pays for the same
+subscription. Before a returning student is sold a new one, an old one Razorpay is still
+retrying is ended; if that cannot be confirmed, nothing is sold.
+
+**Never another price.** Checkout asks Razorpay what `RAZORPAY_PLAN_ID` charges and refuses
+to sell when it is not `PRICE_PAISE` a month.
+
+**`/done` waits.** The assistant answers a number it does not know with silence, so sending
+somebody to WhatsApp before the webhook lands is sending them to nothing. It asks our own
+database every two seconds, and after 45 says not to pay again and what to quote.
+
+Only a number that **finished** verifying is remembered, for `VERIFIED_PHONE_DAYS`, and only
+in the signed cookie — a half-typed number is not a fact about anybody, and somebody who
+never pays leaves no row behind.
+
+*Not proved:* the tests follow Razorpay's documentation and its own SDK, not its server.
+Make one real payment in test mode before opening the doors.
 
 ## Cancelling
 
@@ -277,7 +303,7 @@ Three things before the first real customer:
 /files/account                phone, paid-until date, and the way out
 /files/account/cancel         what cancelling does, then the press that does it
 /files/r/<resource>           one file, or a note rendered as a page
-/f/<token>                    spend a login link (?to=cancel opens on that page)
+/f/<token>                    spend a login link (?to=cancel opens on that page, ?to=s12 on that subject)
 ```
 
 **A folder is a `GROUP BY`, not a row.** No folders table, and there should not

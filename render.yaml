@@ -1,3 +1,6 @@
+# NOT how SHELF runs. The live server is described in the assistant's repository, deploy/ and
+# docs/deploy.md. This is the earlier Render setup, kept as a second place to go.
+#
 # SHELF's own blueprint. Separate from the assistant's for the same reason the
 # repository is: the assistant is pinned to one instance by its in-memory
 # debounce timers, and nothing a browser talks to should inherit that. This
@@ -173,3 +176,5 @@ services:
         sync: false
       - key: PRICE_PAISE
         value: "8900"
+      - key: SUBSCRIPTION_MONTHS
+        value: "12"

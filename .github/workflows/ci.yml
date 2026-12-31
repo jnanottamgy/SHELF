@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, launch-fixes]
   pull_request:
   # Mondays, a quarter to nine in the morning in India. A package can turn unsafe in a
   # week when nobody pushes anything, and this is what notices.

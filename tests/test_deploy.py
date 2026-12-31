@@ -37,6 +37,13 @@ class TestEverySettingIsWrittenDown:
         listed = set(re.findall(r"- key: (\w+)", (ROOT / "render.yaml").read_text("utf-8")))
         assert listed >= EVERY - NOT_FOR_RENDER
 
+    def test_in_the_live_servers_file(self) -> None:
+        """The one the deploy guide says to copy. Missing a line here is a site that will
+        not start, found out on the server."""
+        listed = set(dotenv_values(ROOT / "deploy.env.example"))
+        assert listed >= REQUIRED - {"WHATSAPP_CHAT_URL"}
+        assert listed <= EVERY
+
     def test_and_ci_starts_the_image_with_all_that_production_insists_on(self) -> None:
         made_up = {k.lower(): v for k, v in dotenv_values(ROOT / ".github/ci.env").items()}
         config = Settings(**made_up, _env_file=None)  # type: ignore[arg-type, call-arg]

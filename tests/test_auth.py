@@ -230,6 +230,19 @@ class TestTheSignInRoutes:
         ).all()
         assert len(signed_in) == settings.web_devices
 
+    def test_signing_in_twice_in_one_browser_uses_one_device(
+        self, web: TestClient, db_session: Session, google: FakeGoogle
+    ) -> None:
+        student = make_student(db_session, google_sub=SUB)
+        google.identity_to_return = GoogleIdentity(SUB, "asha@gmail.com", "Asha", "")
+
+        for _ in range(3):
+            state = _start(web)
+            web.get(f"/auth/google/callback?code=ok&state={state}")
+
+        rows = db_session.scalars(select(WebSession).where(WebSession.user_id == student.id))
+        assert len(list(rows)) == 1
+
     def test_signing_out_ends_the_session_row_as_well_as_the_cookie(
         self, web: TestClient, db_session: Session, google: FakeGoogle
     ) -> None:
