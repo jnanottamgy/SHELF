@@ -24,6 +24,7 @@ the next request, not when a token happens to expire.
 """
 
 import logging
+import re
 import secrets
 from datetime import datetime, timedelta
 
@@ -44,8 +45,16 @@ COOKIE = "aa_session"
 LANDINGS = {"cancel": "/files/account/cancel", "renew": "/renew"}
 
 
+#: "s12": the subject a reply was about. Digits only, so it can name one of our pages and
+#: nothing else, and that page still checks the subject is theirs.
+_SUBJECT = re.compile(r"s([0-9]{1,18})")
+
+
 def landing(word: str) -> str:
     """The page for that word. Anything else is the front of the library."""
+    subject = _SUBJECT.fullmatch(word)
+    if subject is not None:
+        return f"/files/s/{int(subject.group(1))}"
     return LANDINGS.get(word, "/files")
 
 

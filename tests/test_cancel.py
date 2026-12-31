@@ -364,6 +364,20 @@ class TestGettingThere:
         done = web.get(f"/auth/google/callback?code=ok&state={state}")
         return str(done.headers["location"])
 
+    @pytest.mark.parametrize(
+        ("word", "page"),
+        [
+            ("s12", "/files/s/12"),  # "12 files in DBMS, see them all here"
+            ("s", "/files"),
+            ("s12/../../account", "/files"),
+            ("s-1", "/files"),
+            ("//evil.example", "/files"),
+            ("s\u0661", "/files"),  # a digit, but not one of ours
+        ],
+    )
+    def test_a_subject_is_a_direction_and_never_an_address(self, word: str, page: str) -> None:
+        assert sessions.landing(word) == page
+
     def test_every_landing_is_a_page_of_ours(self) -> None:
         pages = sessions.LANDINGS.values()
         assert all(page.startswith("/") and "//" not in page for page in pages)
