@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 #: Keys inside the signed cookie. Namespaced so nothing else collides.
 _STATE = "oauth_state"
 _NONCE = "oauth_nonce"
+_TO = "oauth_to"
 _GOOGLE = "google"
 _PHONE = "verified_phone"
 _PHONE_AT = "verified_phone_at"
@@ -58,20 +59,29 @@ class Visitor:
         return self.name.split()[0] if self.name.strip() else ""
 
 
-def start_oauth(request: Request, state: str, nonce: str) -> None:
-    """Remember this sign-in attempt so the callback can recognise it."""
+def start_oauth(request: Request, state: str, nonce: str, to: str = "") -> None:
+    """Remember this sign-in attempt so the callback can recognise it.
+
+    ``to`` is a word for ``sessions.landing``. It belongs to the attempt, so one that is
+    abandoned cannot send a sign-in next week somewhere surprising.
+    """
     request.session[_STATE] = state
     request.session[_NONCE] = nonce
+    request.session[_TO] = to
 
 
-def take_oauth(request: Request) -> tuple[str | None, str | None]:
+def take_oauth(request: Request) -> tuple[str | None, str | None, str]:
     """Read the attempt and **consume it**, whatever happens next.
 
     Single-use on purpose. Leaving a spent ``state`` readable turns one
     intercepted callback URL into a replayable one; popping it means a second
     delivery of the same callback finds nothing to match against.
     """
-    return request.session.pop(_STATE, None), request.session.pop(_NONCE, None)
+    return (
+        request.session.pop(_STATE, None),
+        request.session.pop(_NONCE, None),
+        str(request.session.pop(_TO, "")),
+    )
 
 
 def remember_google(request: Request, *, sub: str, email: str, name: str, picture: str) -> None:

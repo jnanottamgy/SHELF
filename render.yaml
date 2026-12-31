@@ -105,9 +105,11 @@ services:
         sync: false
 
       # --- payments ---------------------------------------------------------
-      # Checkout runs here; the users row is still written by the assistant's
-      # Razorpay webhook, which is what keeps this service unable to grant
-      # access. Empty keys run FakeRazorpay, and preflight refuses that in prod.
+      # Used today to stop a subscription from the account page. Checkout will run
+      # here too; the users row is still written by the assistant's Razorpay
+      # webhook, which is what keeps this service unable to grant access. Empty
+      # keys never run the stand-in in prod: students are told to email instead,
+      # and the log says so at start.
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

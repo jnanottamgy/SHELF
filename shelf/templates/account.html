@@ -5,18 +5,34 @@
 <nav class="crumbs"><a href="/files">My Shelf</a><span class="sep">/</span><b>Account</b></nav>
 <h1>Your account</h1>
 
+{% if cancelled %}
+<p class="stopped" data-ground="mint" role="status">
+  {{ icon.i("done") }}
+  <span><b>Your subscription is cancelled.</b> No more payments will be taken.
+    {% if overdue %}Your files stay open{% else %}You keep the chat and your files{% endif %} until <span class="nb">{{ open_until.strftime('%d %b %Y') }}</span>.</span>
+</p>
+{% endif %}
+
 <ul class="files acct">
   <li><div class="due"><span class="fname"><span class="t">Phone</span>
     <span class="d">The number you chat with the assistant from</span></span>
     <span class="when">•••• {{ phone_tail }}</span></div></li>
   {% if overdue %}
-  <li><div class="due"><span class="fname"><span class="t">Payment overdue</span>
+  <li><div class="due"><span class="fname"><span class="t">{{ 'Subscription ended' if cancelled else 'Payment overdue' }}</span>
     <span class="d">Your paid period ended {{ paid_until.strftime('%d %b') }}. Your files stay open until this date</span></span>
     <span class="when soon">{{ closes.strftime('%d %b %Y') }}</span></div></li>
   {% else %}
   <li><div class="due"><span class="fname"><span class="t">Paid through</span>
     <span class="d">Your files stay open to you until this date</span></span>
     <span class="when">{{ paid_until.strftime('%d %b %Y') }}</span></div></li>
+  {% endif %}
+  {% if not subscribed %}
+  <li><div class="due"><span class="fname"><span class="t">Subscription</span>
+    {# Only what we can see. A row fixed by hand can be missing the id of a live one. #}
+    <span class="d">We can't see one on this account.{% if support_email %} Being charged anyway? Email {{ support_email }}{% endif %}</span></span></div></li>
+  {% elif not cancelled %}
+  <li><a href="/files/account/cancel"><span class="fname"><span class="t">Cancel subscription</span>
+    <span class="d">Stops the payments. You keep the time you have paid for</span></span>{{ icon.i("arrow", "go") }}</a></li>
   {% endif %}
   {% if whatsapp_url %}
   <li><a href="{{ whatsapp_url }}" target="_blank" rel="noopener"><span class="fname"><span class="t">Talk to the assistant</span>
@@ -31,6 +47,9 @@
 <style>
   .acct{max-width:760px}
   .acct .when{font-size:16px}
+  .acct .d{white-space:normal}
+  .stopped{display:flex;gap:15px;align-items:flex-start;max-width:760px;margin:0 0 18px;padding:17px 20px;font-size:17px;line-height:1.5;background:var(--bg);color:var(--fg)}
+  .stopped .ico{flex:none;width:27px;height:27px;--shelf-plate:currentColor}
   .signout{margin-top:26px}
 </style>
 {% endblock %}

@@ -63,6 +63,15 @@ def session_secret(config: Settings | None = None) -> str:
 def check(config: Settings | None = None) -> None:
     """Called at import by ``main``. Raises in production, warns in dev."""
     config = config or settings
+    if config.app_env == "prod" and not (config.razorpay_key_id and config.razorpay_key_secret):
+        # A warning and not a refusal: the site stays honest without them (a student is
+        # told to email, see shelf/razorpay.py), and it has to be up with its policy pages
+        # published before Razorpay will approve the account the keys come from.
+        logger.warning(
+            "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not set: "
+            "nobody can cancel from their account, and they are told to email instead"
+        )
+
     blanks = missing(config)
     if not blanks:
         return

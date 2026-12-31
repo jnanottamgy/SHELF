@@ -5,25 +5,27 @@
 {% block document %}
 
 <section>
-  <h2>Send one message</h2>
-  <p>Open WhatsApp and send the assistant <strong>"cancel my subscription"</strong>.
-    It stops the recurring mandate straight away and confirms in the chat.</p>
-  {% if whatsapp_url %}
-  <p><a class="btn" href="{{ whatsapp_url }}"
-        style="margin:6px 0 4px">Open WhatsApp</a></p>
-  {% endif %}
-  <p class="hint">No form to find, nothing to click through, and nobody asking
-    you to reconsider.</p>
+  <h2>Cancel from your account</h2>
+  <ol>
+    <li>Sign in, the same way you open your files.</li>
+    <li>Open <strong>your account</strong>: the person icon at the top right.</li>
+    <li>Press <strong>Cancel subscription</strong>, then confirm.</li>
+  </ol>
+  <p><a class="btn" href="/files/account/cancel"
+        style="margin:6px 0 4px">Cancel my subscription</a></p>
+  <p class="hint">The page says which date you keep everything until, before you press
+    anything. Nobody asks you to reconsider.</p>
+  <p>You can also send the assistant <strong>"cancel my subscription"</strong> on WhatsApp.
+    It replies with a link that signs you in and opens that same page. The message on its
+    own cancels nothing, so one that was misread or forwarded can never end your
+    subscription.</p>
 </section>
 
 <section>
-  <h2>Why it happens there and not here</h2>
-  <p>Your subscription is tied to your phone number, and that number is the
-    only identity this service has. A number typed into a web form proves
-    nothing about who typed it — a page like this could cancel a stranger's
-    subscription for them. A message from the phone itself cannot.</p>
-  <p>The same reasoning is why signing in to your files starts with a link the
-    assistant sends you, rather than a password.</p>
+  <h2>Why you sign in first</h2>
+  <p>Your subscription is tied to your account. A number typed into a web form proves
+    nothing about who typed it, so a page that asked only for a number could cancel a
+    stranger's subscription for them.</p>
 </section>
 
 <section>
@@ -42,7 +44,7 @@
 </section>
 
 <section>
-  <h2>If the message does not work</h2>
+  <h2>If you cannot sign in, or it does not work</h2>
   <p>Email <strong>{{ d.support_email }}</strong> with your number. We cancel it
     by hand the same working day and confirm by reply. If you have lost access
     to the number itself, say so — we will verify another way rather than leave

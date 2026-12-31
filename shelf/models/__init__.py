@@ -11,16 +11,17 @@ step with the database, silently, on a deploy nobody thought concerned SHELF.
 and fails if a column read here has moved. A red build is the whole point; the
 alternative is a 500 that only some students see.
 
-Mostly read-only: ``signup_codes`` is the one table this service also
-writes, and it writes a *claim* rather than a credential -- see
-``shelf/signup.py`` for why that does not make this service able to hand out
-access.
+Mostly read-only. Besides its own sessions this service writes two tables, and
+neither can hand out access: ``signup_codes``, a *claim* rather than a credential
+(``shelf/signup.py``), and ``cancellations``, a subscription Razorpay has agreed to
+stop (``shelf/cancellation.py``).
 
 Only the tables SHELF touches are mirrored. Adding one means adding the drift
 test's coverage with it.
 """
 
 from shelf.models.base import Base
+from shelf.models.cancellations import Cancellation
 from shelf.models.deadlines import Deadline
 from shelf.models.reminders import Reminder
 from shelf.models.resources import Resource
@@ -32,6 +33,7 @@ from shelf.models.web_sessions import WebSession
 
 __all__ = [
     "Base",
+    "Cancellation",
     "Deadline",
     "Reminder",
     "Resource",

@@ -54,6 +54,12 @@ CREATE TABLE public.alembic_version (
     version_num character varying(32) NOT NULL
 );
 
+CREATE TABLE public.cancellations (
+    subscription_id text NOT NULL,
+    user_id bigint NOT NULL,
+    cancelled_at timestamp with time zone NOT NULL
+);
+
 CREATE TABLE public.deadline_resources (
     deadline_id bigint NOT NULL,
     resource_id bigint NOT NULL
@@ -269,6 +275,9 @@ CREATE TABLE public.web_sessions (
 ALTER TABLE ONLY public.alembic_version
     ADD CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num);
 
+ALTER TABLE ONLY public.cancellations
+    ADD CONSTRAINT cancellations_pkey PRIMARY KEY (subscription_id);
+
 ALTER TABLE ONLY public.deadline_resources
     ADD CONSTRAINT deadline_resources_pkey PRIMARY KEY (deadline_id, resource_id);
 
@@ -336,6 +345,9 @@ CREATE INDEX ix_subject_aliases_alias ON public.subject_aliases USING btree (ali
 CREATE INDEX ix_tickets_user_id_status ON public.tickets USING btree (user_id, status);
 
 CREATE INDEX ix_web_sessions_user_id ON public.web_sessions USING btree (user_id);
+
+ALTER TABLE ONLY public.cancellations
+    ADD CONSTRAINT cancellations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
 
 ALTER TABLE ONLY public.deadline_resources
     ADD CONSTRAINT deadline_resources_deadline_id_fkey FOREIGN KEY (deadline_id) REFERENCES public.deadlines(id);

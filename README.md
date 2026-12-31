@@ -17,7 +17,7 @@ on a page.
 uv sync
 cp .env.example .env          # point DATABASE_URL at the assistant's database
 uv run uvicorn shelf.main:app --reload
-uv run pytest                 # 191 tests
+uv run pytest                 # 232 tests
 ```
 
 ---
@@ -45,16 +45,20 @@ split is deliberate: the process exposed to the open internet is not the one
 that can create access. There is a test asserting `issue_link` does not exist
 here, so nobody adds it back for convenience.
 
-**It writes exactly one thing.** A `signup_codes` row — a *claim* on a phone
+**It writes two things that are not its own sessions, and neither grants
+access.** A `cancellations` row records a subscription that has been stopped; see
+[Cancelling](#cancelling). A `signup_codes` row is a *claim* on a phone
 number, which is evidence of nothing. The proof is a WhatsApp message arriving
 from that number carrying the code, and only the assistant can observe one.
 `users.paid_until` is still the credential and is still written only by the
 payment webhook, so writing claims here does not make this service able to
 hand out access. See [Signing up](#signing-up).
 
-**It holds no Meta token, no LLM key and no payment secret.** Not because they
-are guarded, but because they are absent — this service sends no messages and
-takes no money. A process that cannot reach Meta cannot leak a Meta token.
+**It holds no Meta token and no LLM key.** Not because they are guarded, but
+because they are absent — this service sends no messages and calls no model. A
+process that cannot reach Meta cannot leak a Meta token. **It does hold
+Razorpay's keys**, and uses them only to stop a subscription. Razorpay's keys
+are not limited to that, so they are the secret here most worth protecting.
 
 ---
 
@@ -213,6 +217,39 @@ Only a number that **finished** verifying is remembered, for
 `VERIFIED_PHONE_DAYS`, and only in the signed cookie — a half-typed number is
 not a fact about anybody, and somebody who never pays leaves no row behind.
 
+## Cancelling
+
+`/files/account/cancel`, from the account page. Opening it cancels nothing; it says
+what will happen and until when, and one press does it. **It happens here and never in
+chat**, because a misread message must not be able to end a subscription: "cancel my
+subscription" sent to the assistant gets a one-time link that opens this page.
+
+- **Whose subscription** is read off the signed-in student's own row. Nothing in the
+  request names one.
+- **It takes no access away.** Access is `users.paid_until`, which SHELF cannot write, so
+  they keep what they paid for whatever Razorpay's status says meanwhile.
+- **At the end of the cycle first.** Razorpay refuses that in the last month of a series
+  and when no cycle is running, and advises cancelling outright; so that is what happens
+  then, and it costs the student nothing for the reason above.
+- **It never says "cancelled" unless Razorpay did.** A timeout, a server error or a refusal
+  that cannot be explained shows an error and the support address, and logs
+  `could not cancel a subscription`. Pressing again is always safe.
+- **`cancellations` exists because Razorpay does not say it back.** A subscription cancelled
+  at the end of its cycle still reads `active` until then. The row is keyed by the
+  subscription, so subscribing again (a new id) needs nothing reset.
+
+Without `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` a production site shows the support
+address instead of the button, and says so in the log at start. It never runs the stand-in.
+
+Three things before the first real customer:
+
+1. **Deploy the assistant first.** Its migration creates `cancellations`, and the account
+   page reads it.
+2. **Use the same Razorpay account and mode as the checkout.** Keys from another one
+   cannot see the subscription.
+3. **Cancel one real test-mode subscription.** The tests follow Razorpay's documentation,
+   not its server.
+
 ## The tree
 
 ```
@@ -224,8 +261,10 @@ not a fact about anybody, and somebody who never pays leaves no row behind.
 /files/misc                   everything with no subject
 /files/search?q=              the same matcher the assistant uses
 /files/deadlines              what is still due
+/files/account                phone, paid-until date, and the way out
+/files/account/cancel         what cancelling does, then the press that does it
 /files/r/<resource>           one file, or a note rendered as a page
-/f/<token>                    spend a login link
+/f/<token>                    spend a login link (?to=cancel opens on that page)
 ```
 
 **A folder is a `GROUP BY`, not a row.** No folders table, and there should not
@@ -267,8 +306,9 @@ every byte handed over.
 ## Schema
 
 `shelf/models/` mirrors seven tables — `users`, `terms`, `subjects`,
-`resources`, `deadlines`, `web_sessions`, `signup_codes` — and owns none of
-them. It writes only to `signup_codes`, and only claims.
+`resources`, `deadlines`, `web_sessions`, `signup_codes`, `cancellations` — and owns none of
+them. Besides its own sessions it writes only `signup_codes` (claims) and
+`cancellations` (subscriptions Razorpay has agreed to stop).
 
 Copies rot, and this one would rot *silently*: a migration lands in the
 assistant, nobody thinks it concerns SHELF, and the first symptom is a 500 on
@@ -388,10 +428,11 @@ behaviour: `GRACE_DAYS`, `WEB_LINK_MINUTES`, and the R2 bucket.
 
 ## Known gaps
 
-- **Cancelling has no working route.** The Cancel and Refunds pages say to send
-  "cancel my subscription" in the chat. The assistant stopped doing that on
-  2026-10-24 and points at an account page here instead, which has no cancel
-  button yet. Build the button, then change both pages, before anybody can pay.
+- **Nobody is told if a payment lands after a cancellation.** The refunds page promises
+  that money back in full. The assistant's webhook could check `cancellations` when a
+  charge arrives and alert a person; it does not yet.
+- **A student more than `GRACE_DAYS` past their paid date cannot sign in to cancel.** Razorpay
+  has normally stopped retrying by then, and the support address covers the rest.
 - **No "show more" on a long shelf.** Every file renders. Fine at a term's
   worth, not at a degree's.
 - **Search is the assistant's matcher**, so it has the assistant's limits:

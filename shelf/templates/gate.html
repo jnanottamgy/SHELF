@@ -12,7 +12,11 @@
     <h1>{{ headline }}</h1>
     <p>{{ message }}</p>
     {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
-    {% if back %}<a class="btn" href="/files">Back to your files</a>
+    {% if google_to %}
+    <p class="acts"><a class="btn" href="/auth/google?to={{ google_to }}">Sign in with Google</a>
+      {% if whatsapp_url %}<a class="btn btn-q" href="{{ whatsapp_url }}?text={{ whatsapp_says|urlencode }}">Get a link on WhatsApp</a>{% endif %}</p>
+    {% if support_email %}<p class="small">Can't do either? Email {{ support_email }} with your number, and we cancel it by hand the same working day.</p>{% endif %}
+    {% elif back %}<a class="btn" href="/files">Back to your files</a>
     {% elif whatsapp_url %}<a class="btn" href="{{ whatsapp_url }}">Open WhatsApp</a>{% endif %}
     <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
   </div>
@@ -24,6 +28,8 @@
   .gate p{color:var(--ink-2);font-size:18px;margin:0 0 14px;max-width:34em}
   .gate .hint{color:#fff;font-weight:600}
   .gate .btn{margin-top:16px}
+  .gate .acts{display:flex;flex-wrap:wrap;gap:0 12px;max-width:none}
+  .gate .small{font-size:16px;margin-top:18px}
   .gate img{width:100%;height:auto;max-width:540px;justify-self:center}
   .gate footer{margin:52px 0 0}
   @media (max-width:820px){.gate{grid-template-columns:minmax(0,1fr);align-content:center;min-height:0;padding-block:28px 40px}.gate img{max-width:320px;order:-1;margin-bottom:-20px}.gate h1{margin-top:26px}}

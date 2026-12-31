@@ -1,0 +1,52 @@
+{% extends "shell.html" %}
+{% import "_icons.html" as icon %}
+{% block title %}Cancel your subscription{% endblock %}
+{% block body %}
+{# One page, one press, and what happens said before it is pressed. Nothing here asks
+   why, offers a deal, or hides the button. #}
+<nav class="crumbs"><a href="/files">My Shelf</a><span class="sep">/</span><a href="/files/account">Account</a><span class="sep">/</span><b>Cancel</b></nav>
+<h1>Cancel your subscription?</h1>
+
+{% if failed %}
+<p class="oops" data-ground="coral" role="alert">
+  <b>That didn't go through, so you are still subscribed as far as we know.</b>
+  Try again in a minute. Pressing twice does no harm.
+  {%- if support_email %} If it keeps failing, email {{ support_email }} with your number and we will
+  cancel it by hand the same working day.{% endif %}
+</p>
+{% endif %}
+
+<ul class="facts">
+  <li>{{ icon.i("rupee") }}<span><b>No more payments.</b> Razorpay is told to stop, and nothing else is taken.</span></li>
+  <li>{{ icon.i("deadline") }}<span>
+    {%- if overdue %}<b>Your files stay open until <span class="nb">{{ closes.strftime('%d %b %Y') }}</span>.</b> Your paid period ended <span class="nb">{{ paid_until.strftime('%d %b') }}</span>.
+    {%- else %}<b>You keep everything until <span class="nb">{{ paid_until.strftime('%d %b %Y') }}</span>.</b> The chat, your reminders and your files. You have paid for that time.
+    {%- endif %}</span></li>
+  <li>{{ icon.i("my-shelf") }}<span><b>Nothing you saved is deleted.</b> It waits 90 days after that, in case you come back.</span></li>
+</ul>
+
+{% if by_hand %}
+<p class="byhand" data-ground="lamp"><b>We cancel this one by hand.</b>
+  {% if support_email %}Email {{ support_email }} with your number, and we do it the same working day.
+  {% else %}Contact us with your number, and we do it the same working day.{% endif %}</p>
+<p class="acts"><a class="btn btn-q" href="/files/account">Back to your account</a></p>
+{% else %}
+<form class="acts" method="post" action="/files/account/cancel">
+  <button class="btn" type="submit">Cancel my subscription</button>
+  <a class="btn btn-q" href="/files/account">Keep it</a>
+</form>
+<p class="after">A cancelled subscription can't be switched back on. To come back later, you subscribe again.</p>
+{% endif %}
+
+<style>
+  .facts{list-style:none;margin:26px 0 30px;padding:0;max-width:760px;background:var(--card)}
+  .facts li{display:flex;gap:16px;align-items:flex-start;padding:18px 20px;font-size:17px;line-height:1.5;color:var(--ink-2)}
+  .facts li+li{border-top:1px solid var(--line)}
+  .facts b{color:#fff}
+  .facts .ico{flex:none;width:28px;height:28px;color:#fff}
+  .oops,.byhand{max-width:760px;margin:0 0 22px;padding:17px 20px;font-size:17px;line-height:1.5;background:var(--bg);color:var(--fg)}
+  .byhand{margin-top:-4px}
+  .acts{display:flex;flex-wrap:wrap;gap:12px;margin:0}
+  .after{margin:18px 0 0;max-width:46ch;font-size:15px;color:var(--muted)}
+</style>
+{% endblock %}

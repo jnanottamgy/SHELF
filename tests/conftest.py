@@ -33,6 +33,7 @@ from shelf.config import settings
 from shelf.db import SessionLocal, get_db
 from shelf.google import FakeGoogle, GoogleIdentity, get_google
 from shelf.models import User
+from shelf.razorpay import FakeRazorpay, get_razorpay
 from shelf.storage import MemoryStore, get_store
 
 SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "academic-assistant.sql"
@@ -111,6 +112,7 @@ def make_student(
     paid_until: datetime | None = None,
     google_sub: str | None = None,
     email: str | None = None,
+    subscription_id: str | None = None,
 ) -> User:
     """Authorise a number the way the payment site does.
 
@@ -122,6 +124,7 @@ def make_student(
         created_at=SIGNUP,
         google_sub=google_sub,
         email=email,
+        subscription_id=subscription_id,
         paid_until=paid_until or datetime.now(tz=UTC) + timedelta(days=30),
     )
     db.add(user)
@@ -178,8 +181,16 @@ def google() -> FakeGoogle:
 
 
 @pytest.fixture
-def web(db_session: Session, store: MemoryStore, google: FakeGoogle) -> Iterator[TestClient]:
-    """The real app with only Postgres and object storage substituted.
+def razorpay() -> FakeRazorpay:
+    """A merchant account that answers the way the real one is documented to."""
+    return FakeRazorpay()
+
+
+@pytest.fixture
+def web(
+    db_session: Session, store: MemoryStore, google: FakeGoogle, razorpay: FakeRazorpay
+) -> Iterator[TestClient]:
+    """The real app with only its outside edges substituted.
 
     ``follow_redirects=False`` because the redirect *is* the behaviour under
     test in half of these: getting the one-time token out of the address bar.
@@ -189,6 +200,7 @@ def web(db_session: Session, store: MemoryStore, google: FakeGoogle) -> Iterator
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[get_store] = lambda: store
     app.dependency_overrides[get_google] = lambda: google
+    app.dependency_overrides[get_razorpay] = lambda: razorpay
     try:
         with TestClient(app, follow_redirects=False) as client:
             yield client

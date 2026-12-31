@@ -18,9 +18,10 @@ A student who paid, lapsed, and signs in again is the second case. They are a
 real person with a real Google account and no current subscription, and the
 page that serves them is the pitch, not the dashboard.
 
-**There is no ``next`` parameter**, deliberately. Every redirect target here is
-a literal written in this file. An open redirect on a sign-in route is how a
-phishing page borrows your domain for its address bar.
+**There is no ``next`` parameter**, deliberately. ``to`` is a word looked up in
+``sessions.LANDINGS``, not an address, and a word that is not there means the
+library. An open redirect on a sign-in route is how a phishing page borrows your
+domain for its address bar.
 """
 
 import logging
@@ -70,14 +71,14 @@ def _cookie(response: Response, session_id: str) -> None:
 
 
 @router.get("/auth/google")
-def google_start(request: Request, google: GoogleDep) -> Response:
+def google_start(request: Request, google: GoogleDep, to: str = "") -> Response:
     """Send them to Google, having first written down that we did.
 
     ``state`` and ``nonce`` are generated here and stored in the signed cookie.
     Both are required back. See ``shelf.google`` for what each one refuses.
     """
     state, nonce = new_secret(), new_secret()
-    visitor.start_oauth(request, state, nonce)
+    visitor.start_oauth(request, state, nonce, to if to in sessions.LANDINGS else "")
     url = google.authorization_url(
         redirect_uri=_redirect_uri(request), state=state, nonce=nonce
     )
@@ -99,7 +100,7 @@ def google_callback(
     before anything is checked. A failed attempt must not leave a reusable one
     behind: that would turn a single intercepted callback into a replayable one.
     """
-    expected_state, nonce = visitor.take_oauth(request)
+    expected_state, nonce, to = visitor.take_oauth(request)
 
     if not code or not state or not expected_state or state != expected_state:
         # One message for all four. Telling a caller which half of their guess
@@ -134,7 +135,7 @@ def google_callback(
 
     session_id = sessions.sign_in(db, student.id, now)
     db.commit()
-    response = RedirectResponse(url="/files", status_code=303)
+    response = RedirectResponse(url=sessions.landing(to), status_code=303)
     _cookie(response, session_id)
     return response
 

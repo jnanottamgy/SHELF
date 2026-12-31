@@ -38,6 +38,17 @@ logger = logging.getLogger(__name__)
 #: Cookie holding an activated session id. HttpOnly, so script cannot read it.
 COOKIE = "aa_session"
 
+#: Where a sign-in may land besides the front of the library, by word. A closed list of
+#: literals and never an address out of the URL: an open redirect on a sign-in route is
+#: how a phishing page borrows a domain. The assistant sends ``?to=cancel``.
+LANDINGS = {"cancel": "/files/account/cancel"}
+
+
+def landing(word: str) -> str:
+    """The page for that word. Anything else is the front of the library."""
+    return LANDINGS.get(word, "/files")
+
+
 #: Must match the assistant's token width, since it mints the links this spends.
 _TOKEN_BYTES = 32
 

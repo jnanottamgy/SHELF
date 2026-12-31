@@ -1,9 +1,10 @@
 """Settings for SHELF.
 
 Deliberately a **subset** of the assistant's settings, not a copy of them. This
-service never sends a WhatsApp message, never calls an LLM and never takes a
-payment, so it has no business holding the credentials for any of that. A
-process that cannot reach Meta cannot leak a Meta token.
+service never sends a WhatsApp message and never calls an LLM, so it has no
+business holding the credentials for either. A process that cannot reach Meta
+cannot leak a Meta token. It does hold Razorpay's keys, and uses them for one
+thing: stopping a subscription when its owner asks.
 
 The database URL and the R2 credentials are the two it genuinely shares, and
 they are shared because the data is shared -- which is the whole premise of
@@ -101,6 +102,13 @@ class Settings(BaseSettings):
     rights_response_days: int = 30
     # Days from first payment in which a first subscription is fully refundable.
     refund_window_days: int = 7
+
+    # --- Razorpay -------------------------------------------------------
+    # For one call: stopping a subscription from the account page. Empty in dev
+    # runs a stand-in. Empty in prod sends the student to support_email instead,
+    # never to a button that pretends. See shelf/razorpay.py.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
 
     r2_account_id: str = ""
     r2_access_key_id: str = ""

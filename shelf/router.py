@@ -13,6 +13,9 @@ the same rows would be a second set of rules about what is allowed -- with the
 gates, the tickets and the one-reply invariant all living in the assistant.
 SHELF shows; the chat decides. It is also why this service holds no Meta token
 and no LLM key: a process that cannot reach them cannot leak them.
+
+**One exception, and it is about money rather than files.** Cancelling happens here
+and never in chat, because a misread message must not be able to end a subscription.
 """
 
 import logging
@@ -25,13 +28,14 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from shelf import categories, sessions
+from shelf import cancellation, categories, sessions
 from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
 from shelf.library import IST, LibraryRepository
 from shelf.models import Resource, User
 from shelf.naming import filename_for
+from shelf.razorpay import RazorpayDep, RazorpayError
 from shelf.storage import StorageError, StoreDep
 
 logger = logging.getLogger(__name__)
@@ -89,16 +93,20 @@ def _page(request: Request, name: str, **context: object) -> HTMLResponse:
 
 
 @entry.get("/f/{token}", response_class=HTMLResponse)
-def enter(request: Request, token: str, db: DbSession) -> Response:
+def enter(request: Request, token: str, db: DbSession, to: str = "") -> Response:
     """Spend the one-time link and hand the browser a cookie.
 
     The redirect matters as much as the cookie: it gets the token out of the
     address bar, so it is not sitting in history, in a screenshot, or in the
     referrer of the next request.
+
+    ``to`` is a word the assistant adds when it knows what the student is here for. See
+    ``sessions.LANDINGS``.
     """
     session_id = sessions.activate(db, token, datetime.now(tz=UTC))
     if session_id is None:
         db.commit()  # an expired link deletes itself; keep that
+        says = "cancel my subscription" if to == "cancel" else "my files"
         return _page(
             request,
             "gate.html",
@@ -107,12 +115,12 @@ def enter(request: Request, token: str, db: DbSession) -> Response:
                 "Login links last a few minutes and work once, which is what "
                 "keeps an old message in your chat from being a spare key."
             ),
-            hint="Ask the assistant for a new one. Just say “my files”.",
+            hint=f"Ask the assistant for a new one. Just say “{says}”.",
             whatsapp_url=settings.whatsapp_chat_url,
         )
 
     db.commit()
-    response = RedirectResponse(url="/files", status_code=303)
+    response = RedirectResponse(url=sessions.landing(to), status_code=303)
     response.set_cookie(
         sessions.COOKIE,
         session_id,
@@ -286,6 +294,19 @@ def all_terms(request: Request, db: DbSession, student: Student) -> HTMLResponse
     return _page(request, "terms.html", **_shell(request, db, student))
 
 
+def _paid_period(student: User) -> dict[str, object]:
+    """The dates every page about the subscription shows, so no two can disagree."""
+    # In grace the paid date has passed; what matters is when the files close.
+    overdue = student.paid_until <= datetime.now(tz=UTC)
+    closes = student.paid_until + timedelta(days=settings.grace_days)
+    return {
+        "paid_until": student.paid_until.astimezone(IST),
+        "overdue": overdue,
+        "closes": closes.astimezone(IST),
+        "open_until": (closes if overdue else student.paid_until).astimezone(IST),
+    }
+
+
 @router.get("/account", response_class=HTMLResponse)
 def account(request: Request, db: DbSession, student: Student) -> HTMLResponse:
     return _page(
@@ -297,12 +318,77 @@ def account(request: Request, db: DbSession, student: Student) -> HTMLResponse:
             student,
             # Only the last four digits: this page is the one most likely to be screenshotted.
             phone_tail=student.ph_no[-4:],
-            paid_until=student.paid_until.astimezone(IST),
-            # In grace the paid date has passed; what matters is when the files close.
-            overdue=student.paid_until <= datetime.now(tz=UTC),
-            closes=(student.paid_until + timedelta(days=settings.grace_days)).astimezone(IST),
+            subscribed=student.subscription_id is not None,
+            cancelled=cancellation.find(db, student) is not None,
+            support_email=settings.support_email,
+            **_paid_period(student),
         ),
     )
+
+
+def _cancel_page(
+    request: Request, db: DbSession, student: User, *, by_hand: bool, failed: bool = False
+) -> HTMLResponse:
+    return _page(
+        request,
+        "cancel.html",
+        **_shell(
+            request,
+            db,
+            student,
+            # True when this site cannot reach Razorpay at all: say so instead of a dead button.
+            by_hand=by_hand,
+            failed=failed,
+            support_email=settings.support_email,
+            **_paid_period(student),
+        ),
+    )
+
+
+def _nothing_to_cancel(db: DbSession, student: User) -> bool:
+    """No subscription (a hand-made row has none), or one they have already stopped."""
+    return student.subscription_id is None or cancellation.find(db, student) is not None
+
+
+@router.get("/account/cancel", response_class=HTMLResponse)
+def confirm_cancel(
+    request: Request, db: DbSession, student: Student, razorpay: RazorpayDep
+) -> Response:
+    """What will happen, and until when. A GET, so opening it cancels nothing."""
+    if _nothing_to_cancel(db, student):
+        return RedirectResponse(url="/files/account", status_code=303)
+    return _cancel_page(request, db, student, by_hand=razorpay is None)
+
+
+@router.post("/account/cancel", response_class=HTMLResponse)
+def cancel(request: Request, db: DbSession, student: Student, razorpay: RazorpayDep) -> Response:
+    """Stop the payments for the student this cookie belongs to.
+
+    The subscription is read off their own row. Nothing in the request names one, so there
+    is nothing to change into somebody else's. A POST, and the cookie is ``samesite=lax``,
+    so a page elsewhere cannot press this for them.
+    """
+    subscription_id = student.subscription_id
+    if subscription_id is None or _nothing_to_cancel(db, student):
+        return RedirectResponse(url="/files/account", status_code=303)
+    if razorpay is None:
+        return _cancel_page(request, db, student, by_hand=True)
+
+    # Give the connection back: the next line waits on another company.
+    db.commit()
+    try:
+        cancellation.stop(razorpay, subscription_id)
+    except RazorpayError as error:
+        # The page answers 200, as every form here does, so this line is the alarm.
+        logger.error(
+            "could not cancel a subscription",
+            extra={"user_id": student.id, "reason": str(error)},
+        )
+        return _cancel_page(request, db, student, by_hand=False, failed=True)
+
+    cancellation.record(db, student, datetime.now(tz=UTC))
+    db.commit()
+    return RedirectResponse(url="/files/account", status_code=303)
 
 
 @router.get("/t/{term_id}", response_class=HTMLResponse)
@@ -563,6 +649,22 @@ def not_signed_in(request: Request, _: Exception) -> Response:
     chat that already proves it. A number field here would prove nothing and
     would teach students to type their number into pages that ask.
     """
+    if request.url.path == sessions.LANDINGS["cancel"]:
+        # Somebody trying to stop paying. Both ways in bring them straight back here.
+        return _page(
+            request,
+            "gate.html",
+            headline="Sign in to cancel",
+            message=(
+                "Signing in is how we know the subscription is yours. A page that only asked "
+                "for a number could cancel a stranger's."
+            ),
+            hint="",
+            google_to="cancel",
+            whatsapp_url=settings.whatsapp_chat_url,
+            whatsapp_says="cancel my subscription",
+            support_email=settings.support_email,
+        )
     return _page(
         request,
         "gate.html",

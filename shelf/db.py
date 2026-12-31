@@ -1,12 +1,13 @@
 """One engine, one sessionmaker, one request-scoped session.
 
-SHELF is a reader. It writes exactly two things -- a login link row and a
-session's ``last_seen_at`` -- and nothing else in this service has a reason to
-hold a transaction open. So the pool is small and connections are returned
+SHELF is a reader. What it writes is small and quick -- a session, a claimed
+number, a cancelled subscription -- and nothing in this service has a reason to
+hold a transaction open: a route that waits on another company holds no
+connection while it does. So the pool is small and connections are returned
 quickly, which is the opposite of the bot's problem: there, a turn holds its
 connection across an LLM call and the ceiling is concurrent students.
 
-``get_db`` deliberately does **not** commit. The two places that write say so
+``get_db`` deliberately does **not** commit. The places that write say so
 themselves, which keeps "this request changed something" visible in the route
 rather than implied by the dependency.
 """
