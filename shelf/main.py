@@ -31,6 +31,7 @@ from shelf.config import settings
 from shelf.db import DbSession
 from shelf.headers import SecurityHeaders
 from shelf.logging_config import configure_logging
+from shelf.observability import configure_error_tracking
 from shelf.router import (
     NotSignedIn,
     SubscriptionEnded,
@@ -44,6 +45,8 @@ from shelf.site import not_found
 from shelf.site import router as site_router
 
 configure_logging()
+# Before the app exists: it hooks into the framework as the app is built.
+configure_error_tracking()
 
 # Refuses to start a production site whose policy pages would name nobody.
 legal.check()

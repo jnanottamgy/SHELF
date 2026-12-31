@@ -13,7 +13,7 @@ splitting this out rather than duplicating a store.
 
 from typing import Literal, Self
 
-from pydantic import field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shelf.phone import InvalidPhoneNumber, is_valid, normalise
@@ -118,6 +118,12 @@ class Settings(BaseSettings):
     # never to a button that pretends. See shelf/razorpay.py.
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
+
+    # --- error tracking -------------------------------------------------
+    # Empty turns it off. What is and is not sent is decided in shelf/observability.py.
+    sentry_dsn: str = ""
+    # Which build is running, so an error can be tied to a deploy. Render sets the second.
+    release: str = Field("", validation_alias=AliasChoices("release", "render_git_commit"))
 
     r2_account_id: str = ""
     r2_access_key_id: str = ""
