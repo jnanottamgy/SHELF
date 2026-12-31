@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
@@ -47,6 +48,27 @@ class RequestContextFilter(logging.Filter):
         return True
 
 
+#: Where part of the address is itself a secret: a login link, and a sign-up code.
+_SECRET_PART = re.compile(r"^/(f|verify)/[^/]+")
+
+
+class PageOnlyFilter(logging.Filter):
+    """The web server's own line for a request, without what the student typed.
+
+    It writes the whole address: ``/files/search?q=`` and their words after it, ``/f/`` and
+    the link that signs them in, Google's answer to a sign-in. Which page was opened is all
+    we need from it, and all the privacy page says we keep.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn's five: who asked, the method, the address, the HTTP version, the answer.
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            who, method, address, version, answer = record.args
+            page = _SECRET_PART.sub(r"/\1/...", str(address).partition("?")[0])
+            record.args = (who, method, page, version, answer)
+        return True
+
+
 # Built from a throwaway record so it tracks whatever attrs this Python adds.
 _RESERVED = frozenset(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {
     "asctime",
@@ -81,7 +103,10 @@ def configure_logging() -> None:
             "version": 1,
             # uvicorn built its loggers before importing us; True would mute them.
             "disable_existing_loggers": False,
-            "filters": {"request_context": {"()": RequestContextFilter}},
+            "filters": {
+                "request_context": {"()": RequestContextFilter},
+                "page_only": {"()": PageOnlyFilter},
+            },
             "formatters": {
                 "console": {"format": CONSOLE_FORMAT, "datefmt": "%H:%M:%S"},
                 "json": {"()": JsonFormatter},
@@ -108,6 +133,7 @@ def configure_logging() -> None:
                     "propagate": False,
                 },
                 "uvicorn.access": {
+                    "filters": ["page_only"],
                     "handlers": ["default"],
                     "level": "INFO",
                     "propagate": False,
