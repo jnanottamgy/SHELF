@@ -51,8 +51,9 @@ class Stock:
 
 
 def day(moment: datetime) -> str:
-    """The way a date is written in a sentence, on the day it was in India."""
-    return moment.astimezone(IST).strftime("%d %b %Y").lstrip("0")
+    """The way a date is written in a sentence: on the day it was in India, and in one piece."""
+    written = moment.astimezone(IST).strftime("%d %b %Y").lstrip("0")
+    return written.replace(" ", "\N{NO-BREAK SPACE}")
 
 
 def stock(db: Session, user: User) -> Stock:

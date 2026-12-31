@@ -21,7 +21,12 @@
     {{ icon.file(resource, shelf_key or (resource.category|shelf_of)) }}
     <span class="fname">
       <span class="t">{{ resource|label }}</span>
-      <span class="d">{% if resource.title and resource.filename %}{{ resource.filename }} · {% endif %}{{ resource.created_at.strftime('%d %b %Y') }}</span>
+      {# The filename last: on a phone the end of this line is what gets cut. #}
+      <span class="d">
+        {%- if names and resource.subject_id in names %}<b>{{ names[resource.subject_id] }}</b> · {% endif %}
+        {{- resource.created_at|in_india('%d %b %Y') }}
+        {%- if resource.title and resource.filename and resource.title != resource.filename %} · {{ resource.filename }}{% endif -%}
+      </span>
     </span>
     {{ icon.i("arrow", "go") }}
   </a></li>

@@ -3,6 +3,6 @@
 {% block body %}
 <nav class="crumbs"><a href="/files">My Shelf</a><span class="sep">/</span><b>Note</b></nav>
 <h1>{{ note.title or 'Note' }}</h1>
-<p class="sub">Saved {{ note.created_at.strftime('%d %B %Y') }}. Your own words, unchanged.</p>
-<div class="note">{{ note.body or '' }}</div>
+<p class="sub">Saved {{ note.created_at|in_india('%d %B %Y') }}. Your own words, unchanged.</p>
+<div class="note">{{ note.body|linked }}</div>
 {% endblock %}

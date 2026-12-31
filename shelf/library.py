@@ -31,10 +31,12 @@ from shelf.models import Deadline, Reminder, Resource, Subject, Term
 # and it avoids depending on a tzdata package being installed. Defined here
 # because there is no users.timezone column yet -- when there is, this becomes
 # the default rather than the rule. Must agree with the assistant's gates.IST.
+IST = timezone(timedelta(hours=5, minutes=30))
+
 #: Words this short match whole words only; longer ones match anywhere inside a name.
 SHORT_WORD = 2
-
-IST = timezone(timedelta(hours=5, minutes=30))
+#: Left out of a subject's initials: Design and Analysis of Algorithms is DAA.
+_JOINERS = frozenset({"and", "of", "the", "for", "in", "to"})
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,51 @@ class TermFolder:
     count: int
 
 
+@dataclass(frozen=True)
+class Matches:
+    """The newest of what a search found, and how many there were."""
+
+    files: list[Resource]
+    total: int
+
+
+def _goes_by(word: str, subject: str) -> bool:
+    """Whether somebody typing this word could mean this subject, by name or by initials."""
+    parts = re.findall(r"[^\W_]+", subject.lower())
+    word = word.lower()
+    initials = "".join(part[0] for part in parts if part not in _JOINERS)
+    if word in parts or word == initials:
+        return True
+    return len(word) > SHORT_WORD and word in subject.lower()
+
+
+def _mentions(term: str) -> list[ColumnElement[bool]]:
+    """The file says this word itself."""
+    columns = (Resource.title, Resource.body, Resource.filename)
+    if len(term) > SHORT_WORD:
+        return [column.ilike(f"%{term}%") for column in columns]
+    # "os" must find "OS_Unit2.pdf", not "Prospectus": whole word only.
+    # [:alnum:] rather than \m, which counts "_" as a letter.
+    pattern = f"(^|[^[:alnum:]]){re.escape(term)}([^[:alnum:]]|$)"
+    return [column.op("~*")(pattern) for column in columns]
+
+
+def _on(shelf: str) -> ColumnElement[bool]:
+    """On this shelf. The default one also holds everything filed before anyone was asked
+    which shelf it belonged on, which is what NULL means here."""
+    # stored_as: a row still saying "pyq" is on the Question Bank shelf, migrated or not.
+    on_it: ColumnElement[bool] = Resource.category.in_(categories.stored_as(shelf))
+    return on_it | Resource.category.is_(None) if shelf == categories.DEFAULT else on_it
+
+
+def _sits_in(term: str, subjects: dict[int, str]) -> list[ColumnElement[bool]]:
+    """The subject or the shelf it is filed under goes by this word."""
+    found = [_on(shelf) for shelf in categories.called(term)]
+    if ids := [key for key, name in subjects.items() if _goes_by(term, name)]:
+        found.append(Resource.subject_id.in_(ids))
+    return found
+
+
 class LibraryRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
@@ -70,7 +117,11 @@ class LibraryRepository:
         counts = (
             select(Subject.term_id.label("term_id"), func.count(Resource.id).label("n"))
             .join(Resource, Resource.subject_id == Subject.id)
-            .where(Subject.user_id == user_id, Resource.status == "ready")
+            .where(
+                Subject.user_id == user_id,
+                Resource.user_id == user_id,
+                Resource.status == "ready",
+            )
             .group_by(Subject.term_id)
             .subquery()
         )
@@ -101,6 +152,13 @@ class LibraryRepository:
             .order_by(Subject.name)
         ).all()
         return [SubjectFolder(subject=subject, count=count) for subject, count in rows]
+
+    def subject_names(self, user_id: int) -> dict[int, str]:
+        """Every subject they have had, in any term, for naming where a file is."""
+        rows = self._db.execute(
+            select(Subject.id, Subject.name).where(Subject.user_id == user_id)
+        ).all()
+        return {subject_id: name for subject_id, name in rows}
 
     def subject(self, user_id: int, subject_id: int) -> Subject | None:
         return self._db.scalar(
@@ -148,21 +206,14 @@ class LibraryRepository:
         return list(self._db.scalars(ordered.limit(limit) if limit else ordered))
 
     def on_shelf(self, user_id: int, subject_id: int, category: str) -> list[Resource]:
-        shelf = categories.normalise(category)
-        query = select(Resource).where(
-            Resource.user_id == user_id,
-            Resource.subject_id == subject_id,
-            Resource.status == "ready",
+        return self._newest_first(
+            select(Resource).where(
+                Resource.user_id == user_id,
+                Resource.subject_id == subject_id,
+                Resource.status == "ready",
+                _on(categories.normalise(category)),
+            )
         )
-        # stored_as: a row still saying "pyq" is on the Question Bank shelf, migrated or not.
-        on_it = Resource.category.in_(categories.stored_as(shelf))
-        if shelf == categories.DEFAULT:
-            # The default shelf also holds everything filed before anyone was
-            # asked which shelf it belonged on, which is what NULL means here.
-            query = query.where(on_it | (Resource.category.is_(None)))
-        else:
-            query = query.where(on_it)
-        return self._newest_first(query)
 
     def across(self, user_id: int, term_id: int, shelf: str) -> list[Resource]:
         """One shelf gathered from every subject in a term: a cross-section, not a move.
@@ -174,9 +225,6 @@ class LibraryRepository:
         timetable, and a past paper is still a past paper. Nothing moves; each
         file stays on its own subject's shelf and this is a second way to it.
         """
-        on_it: ColumnElement[bool] = Resource.category.in_(categories.stored_as(shelf))
-        if shelf == categories.DEFAULT:
-            on_it = on_it | Resource.category.is_(None)
         return self._newest_first(
             select(Resource)
             .join(Subject, Resource.subject_id == Subject.id)
@@ -184,7 +232,7 @@ class LibraryRepository:
                 Resource.user_id == user_id,
                 Subject.term_id == term_id,
                 Resource.status == "ready",
-                on_it,
+                _on(shelf),
             )
         )
 
@@ -193,7 +241,7 @@ class LibraryRepository:
         return self.across(user_id, term_id, categories.INFO)
 
     def unfiled(self, user_id: int) -> list[Resource]:
-        """Everything with no subject: the sketch's MISCELLANEOUS drawer.
+        """Everything still waiting for a subject.
 
         These are the files the assistant asked about once and was never told
         about. They are not lost and they are not hidden -- one ask per ticket
@@ -251,33 +299,33 @@ class LibraryRepository:
             )
         )
 
-    def search(self, user_id: int, terms: list[str], limit: int) -> list[Resource]:
-        """The same matcher the assistant uses, with room to show the answer.
+    def search(self, user_id: int, terms: list[str], limit: int) -> Matches:
+        """The assistant's matcher, plus what only a page can show: where a file is.
 
-        Every term must appear somewhere -- title, body or filename -- rather
-        than any. The filename counts because an uncaptioned forward has
-        nothing else: its title is empty, and "DBMS_Unit2.pdf" is the only name
-        the student knows.
+        Every term must appear somewhere -- title, body, filename, the subject's
+        name or the shelf's -- rather than any. The filename counts because an
+        uncaptioned forward has nothing else: its title is empty, and
+        "DBMS_Unit2.pdf" is the only name the student knows. The subject and the
+        shelf count because "dbms question bank" is how a student thinks of a file
+        called scan_0042.pdf, and it is where they put it.
 
         Pending rows are excluded: a file we could not file is one we cannot
         honestly claim to have found.
         """
+        subjects = self.subject_names(user_id)
         query = select(Resource).where(
             Resource.user_id == user_id, Resource.status == "ready"
         )
         for term in terms:
             term = term.strip()
-            if not term:
-                continue
-            columns = (Resource.title, Resource.body, Resource.filename)
-            if len(term) <= SHORT_WORD:
-                # "os" must find "OS_Unit2.pdf", not "Prospectus": whole word only.
-                # [:alnum:] rather than \m, which counts "_" as a letter.
-                pattern = f"(^|[^[:alnum:]]){re.escape(term)}([^[:alnum:]]|$)"
-                query = query.where(or_(*(column.op("~*")(pattern) for column in columns)))
-            else:
-                query = query.where(or_(*(column.ilike(f"%{term}%") for column in columns)))
-        return self._newest_first(query, limit=limit)
+            if term:
+                query = query.where(or_(*_mentions(term), *_sits_in(term, subjects)))
+
+        files = self._newest_first(query, limit=limit)
+        if len(files) < limit:
+            return Matches(files, len(files))
+        counted = self._db.scalar(select(func.count()).select_from(query.subquery()))
+        return Matches(files, counted or 0)
 
     def counts(self, user_id: int, now: datetime) -> tuple[int, int]:
         """Files kept and deadlines still ahead -- the two numbers on the header."""

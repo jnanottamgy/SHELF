@@ -32,9 +32,10 @@ from shelf import cancellation, categories, download, sessions
 from shelf.assets import asset
 from shelf.config import settings
 from shelf.db import DbSession
+from shelf.filters import in_india, label, linked
 from shelf.headers import dress
-from shelf.library import IST, LibraryRepository
-from shelf.models import Resource, User
+from shelf.library import IST, LibraryRepository, Matches
+from shelf.models import User
 from shelf.razorpay import RazorpayDep, RazorpayError
 from shelf.storage import OutOfRange, StorageError, StoreDep
 
@@ -47,6 +48,11 @@ entry = APIRouter(tags=["files"])
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["asset"] = asset
+templates.env.filters["label"] = label
+templates.env.filters["linked"] = linked
+templates.env.filters["in_india"] = in_india
+# Search results mix shelves, so each row is coloured by its own.
+templates.env.filters["shelf_of"] = categories.normalise
 
 #: Files in "Just landed" before it stops being a summary.
 LANDED = 5
@@ -228,11 +234,7 @@ def _due_rows(
     library: LibraryRepository, user_id: int, now: datetime, limit: int
 ) -> list[dict[str, object]]:
     """Upcoming deadlines as the templates show them: subject name, IST time, days away."""
-    subjects = {
-        folder.subject.id: folder.subject.name
-        for term_folder in library.terms(user_id)
-        for folder in library.subjects(user_id, term_folder.term.id)
-    }
+    subjects = library.subject_names(user_id)
     return [
         {
             "title": deadline.title,
@@ -249,8 +251,9 @@ def _due_rows(
 
 
 def _day(moment: datetime) -> str:
-    """3 Jan 2027: a date in a sentence, on the day it was in India."""
-    return moment.astimezone(IST).strftime("%d %b %Y").lstrip("0")
+    """3 Jan 2027: a date in a sentence, on the day it was in India, and never split over
+    two lines."""
+    return in_india(moment, "%d\N{NO-BREAK SPACE}%b\N{NO-BREAK SPACE}%Y").lstrip("0")
 
 
 def _ago(then: datetime, now: datetime) -> str:
@@ -270,11 +273,7 @@ def home(request: Request, db: DbSession, student: Student) -> HTMLResponse:
     now = datetime.now(tz=UTC)
     library = LibraryRepository(db)
     shell = _shell(request, db, student)
-    names = {
-        folder.subject.id: folder.subject.name
-        for term_folder in library.terms(student.id)
-        for folder in library.subjects(student.id, term_folder.term.id)
-    }
+    names = library.subject_names(student.id)
     upcoming = _due_rows(library, student.id, now, limit=20)
     landed = [
         {
@@ -343,6 +342,7 @@ def term_papers(request: Request, term_id: int, db: DbSession, student: Student)
             ),
             term=found,
             shelf_key=categories.QB,
+            names=library.subject_names(student.id),
             files=library.across(student.id, term_id, categories.QB),
             empty=(
                 "No question papers yet. Forward a past paper or question bank "
@@ -547,6 +547,7 @@ def term_admin(request: Request, term_id: int, db: DbSession, student: Student) 
             ),
             term=found,
             shelf_key=categories.INFO,
+            names=library.subject_names(student.id),
             files=library.term_admin(student.id, term_id),
             empty=(
                 "Nothing yet. Syllabus, timetables and circulars land here once "
@@ -557,11 +558,12 @@ def term_admin(request: Request, term_id: int, db: DbSession, student: Student) 
 
 
 @router.get("/misc", response_class=HTMLResponse)
-def miscellaneous(request: Request, db: DbSession, student: Student) -> HTMLResponse:
+def waiting(request: Request, db: DbSession, student: Student) -> HTMLResponse:
     """Files the assistant asked about once and was never told about.
 
     One ask per ticket is the rule in chat, so these would otherwise be
-    invisible. Here they are simply a drawer, which is what they always were.
+    invisible. Not called Miscellaneous: every term has a real subject of that
+    name, and a file on it has been filed.
     """
     return _page(
         request,
@@ -570,10 +572,11 @@ def miscellaneous(request: Request, db: DbSession, student: Student) -> HTMLResp
             request,
             db,
             student,
-            heading="Miscellaneous",
-            blurb="Sent without a subject, so they were never filed",
+            heading="Waiting for a subject",
+            blurb="Nobody has said what these are yet. Tell the assistant, and they move "
+            "to their shelf.",
             files=LibraryRepository(db).unfiled(student.id),
-            empty="Nothing unfiled. Everything you have sent found a subject.",
+            empty="Nothing is waiting. Everything you have sent found a subject.",
         ),
     )
 
@@ -588,7 +591,8 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
     """
     # One-letter words match nearly everything; two letters ("os", "cn") match whole words.
     terms = [word for word in q.split() if len(word) >= 2]
-    found = LibraryRepository(db).search(student.id, terms, limit=SEARCH_LIMIT) if terms else []
+    library = LibraryRepository(db)
+    found = library.search(student.id, terms, limit=SEARCH_LIMIT) if terms else Matches([], 0)
     return _page(
         request,
         "files.html",
@@ -598,17 +602,28 @@ def search(request: Request, db: DbSession, student: Student, q: str = "") -> HT
             student,
             heading="Search",
             searching=True,
-            blurb=f"{len(found)} match{'' if len(found) == 1 else 'es'} for “{q}”" if q else "",
-            files=found,
+            blurb=_found(found, q) if q else "",
+            files=found.files,
+            names=library.subject_names(student.id),
             query=q,
             empty=(
-                "Nothing matched. Try fewer words. Every one has to be in the "
-                "file's name, or in what you called it."
+                "Nothing matched. Try fewer words. Each one has to be in the file's name, "
+                "in what you called it, or in the subject or shelf it is on."
                 if q
                 else "Type something to search everything you have saved."
             ),
         ),
     )
+
+
+def _found(found: Matches, q: str) -> str:
+    """How many, and that these are not all of them when they are not."""
+    if found.total > len(found.files):
+        return (
+            f"Showing the newest {len(found.files)} of {found.total} matches for “{q}”. "
+            "Another word narrows it down."
+        )
+    return f"{found.total} match{'' if found.total == 1 else 'es'} for “{q}”"
 
 
 @router.get("/deadlines", response_class=HTMLResponse)
@@ -675,22 +690,6 @@ def _missing(request: Request, db: DbSession, student: User) -> HTMLResponse:
         ("Back to your files", "/files"),
         scene="found",
     )
-
-
-def label(resource: Resource) -> str:
-    """What the student called it, falling back to what it was called.
-
-    Chat shows both on one line because a WhatsApp reply has one line to spend.
-    A page has two, so the caption leads and the filename drops to the detail
-    line -- on a phone the combined form was truncated mid-filename, which hid
-    the half that identifies an uncaptioned forward.
-    """
-    return resource.title or resource.filename or "Untitled"
-
-
-templates.env.filters["label"] = label
-# Search results mix shelves, so each row is coloured by its own.
-templates.env.filters["shelf_of"] = categories.normalise
 
 
 def broken(request: Request, _: Exception) -> Response:

@@ -62,3 +62,25 @@ def normalise(proposed: str | None) -> str:
 def stored_as(shelf: str) -> tuple[str, ...]:
     """Every value a row on this shelf may carry: its name, then any name it used to have."""
     return (shelf, *(old for old, new in RENAMED.items() if new == shelf))
+
+
+#: What else a shelf is called on this site: the term page's names for the same files.
+_ALSO: Final = {QB: "question papers", INFO: "sem info"}
+
+
+def called(word: str) -> list[str]:
+    """The shelves somebody searching for this word could mean.
+
+    By the start of any word in a name we show, by its key ("qb"), or by the name it used
+    to have ("pyqs"). Two letters have to be the whole word, as they do in a file's name.
+    """
+    word = word.lower()
+    if len(word) > 3:
+        word = word.removesuffix("s")
+    found = []
+    for shelf in CATEGORIES:
+        names = " ".join((LABELS[shelf].lower(), _ALSO.get(shelf, ""), *stored_as(shelf)))
+        parts = names.split()
+        if word in parts or (len(word) > 2 and any(part.startswith(word) for part in parts)):
+            found.append(shelf)
+    return found
