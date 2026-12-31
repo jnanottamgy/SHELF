@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # Days past paid_until still served. Must match the assistant's GRACE_DAYS,
     # or a student in grace is answered in chat and locked out of their files.
     grace_days: int = 3
+    # Days everything is kept after paid_until, then deleted by the assistant's sweep.
+    # Printed on every page that says what happens to a file, so it must match the
+    # assistant's RETENTION_DAYS_AFTER_LAPSE. Change both or neither.
+    retention_days_after_lapse: int = 90
 
     # This site's own public origin, e.g. https://shelf.example. Used to build
     # the Google redirect URI, which Google compares against a registered list

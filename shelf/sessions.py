@@ -41,7 +41,7 @@ COOKIE = "aa_session"
 #: Where a sign-in may land besides the front of the library, by word. A closed list of
 #: literals and never an address out of the URL: an open redirect on a sign-in route is
 #: how a phishing page borrows a domain. The assistant sends ``?to=cancel``.
-LANDINGS = {"cancel": "/files/account/cancel"}
+LANDINGS = {"cancel": "/files/account/cancel", "renew": "/renew"}
 
 
 def landing(word: str) -> str:
@@ -57,12 +57,18 @@ def _new_id() -> str:
     return secrets.token_urlsafe(_TOKEN_BYTES)
 
 
-def activate(db: Session, token: str, now: datetime) -> str | None:
+def activate(
+    db: Session, token: str, now: datetime, *, replacing: str | None = None
+) -> str | None:
     """Spend a link and return the session id to put in the cookie.
 
     None when the token is unknown, already spent, or too old -- deliberately
     one answer for all three, because distinguishing them tells a guesser which
     half of their guess was right.
+
+    ``replacing`` is the session this browser held until now. It goes, because the
+    new cookie overwrites it: left behind, one phone that opens two links is both of
+    a student's two browsers, and the laptop is the one signed out.
     """
     row = db.get(WebSession, token)
     if row is None or row.activated_at is not None:
@@ -78,8 +84,24 @@ def activate(db: Session, token: str, now: datetime) -> str | None:
 
     user_id = row.user_id
     db.delete(row)
+    sign_out(db, replacing)
     db.flush()  # the rotation is a delete and an insert, in that order
     return sign_in(db, user_id, now)
+
+
+def reopens(db: Session, session_id: str | None, token: str, now: datetime) -> bool:
+    """Whether a dead link was tapped in a browser that is already signed in.
+
+    They scrolled up the chat and tapped the link that let them in last time. "Expired"
+    is true of the link and no answer to them: their files are one redirect away.
+
+    A spent link no longer says whose it was, because its row is gone, so being signed in
+    is all there is to ask. One that merely ran out does say, and somebody else's does not
+    open this student's files in front of them.
+    """
+    here = _live(db, session_id, now)
+    link = db.get(WebSession, token)
+    return here is not None and (link is None or link.user_id == here.user_id)
 
 
 def sign_in(db: Session, user_id: int, now: datetime) -> str:
@@ -125,6 +147,25 @@ def _enforce_device_cap(db: Session, user_id: int, *, keep: str) -> None:
         logger.info("evicted the least recently used browser", extra={"user_id": user_id})
 
 
+def _live(db: Session, session_id: str | None, now: datetime) -> WebSession | None:
+    """The row behind a cookie: opened, and used within the idle limit."""
+    if not session_id:
+        return None
+
+    row = db.get(WebSession, session_id)
+    if row is None or row.activated_at is None:
+        return None
+
+    if row.last_seen_at + timedelta(days=settings.web_session_days) <= now:
+        db.delete(row)
+        return None
+    return row
+
+
+def _served(user: User, now: datetime) -> bool:
+    return user.is_entitled(now) or user.is_in_grace(now, timedelta(days=settings.grace_days))
+
+
 def resolve(db: Session, session_id: str | None, now: datetime) -> User | None:
     """Turn a cookie into the student, or into nothing.
 
@@ -138,27 +179,25 @@ def resolve(db: Session, session_id: str | None, now: datetime) -> User | None:
     their own files meanwhile would be an inconsistency they would reasonably
     read as broken. ``grace_days`` must therefore match the assistant's.
     """
-    if not session_id:
-        return None
-
-    row = db.get(WebSession, session_id)
-    if row is None or row.activated_at is None:
-        return None
-
-    if row.last_seen_at + timedelta(days=settings.web_session_days) <= now:
-        db.delete(row)
-        return None
-
-    user = db.get(User, row.user_id)
-    if user is None:
-        return None
-    if not user.is_entitled(now) and not user.is_in_grace(
-        now, timedelta(days=settings.grace_days)
-    ):
+    row = _live(db, session_id, now)
+    user = db.get(User, row.user_id) if row else None
+    if row is None or user is None or not _served(user, now):
         return None
 
     row.last_seen_at = now
     return user
+
+
+def lapsed(db: Session, session_id: str | None, now: datetime) -> User | None:
+    """The student ``resolve`` turned away only because their subscription is over.
+
+    We know who they are, so they can be told what happened instead of being asked to
+    sign in again, which would not help them. The visit does not count as one: nothing
+    here keeps the session alive.
+    """
+    row = _live(db, session_id, now)
+    user = db.get(User, row.user_id) if row else None
+    return user if user is not None and not _served(user, now) else None
 
 
 def sign_out(db: Session, session_id: str | None) -> None:

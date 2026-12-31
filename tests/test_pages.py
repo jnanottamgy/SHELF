@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from shelf import categories, sessions
 from shelf.config import settings
 from shelf.google import FakeGoogle
-from shelf.library import LibraryRepository
+from shelf.library import IST, LibraryRepository
 from shelf.models import Deadline, Reminder, Resource, Subject, Term, User, WebSession
 from shelf.storage import MemoryStore
 from tests.conftest import issue_link, make_student, sign_in, sign_in_with_google
@@ -48,6 +48,11 @@ class Stock:
     info: Resource
     legacy: Resource
     unfiled: Resource
+
+
+def day(moment: datetime) -> str:
+    """The way a date is written in a sentence, on the day it was in India."""
+    return moment.astimezone(IST).strftime("%d %b %Y").lstrip("0")
 
 
 def stock(db: Session, user: User) -> Stock:
@@ -106,6 +111,7 @@ class TestGettingIn:
         student = make_student(db_session)
         token = sign_in(web, db_session, student)
 
+        web.cookies.delete(sessions.COOKIE)  # somebody else's browser
         again = web.get(f"/f/{token}")
         assert again.status_code == 200
         assert "expired" in again.text.lower()
@@ -140,11 +146,31 @@ class TestGettingIn:
         assert web.get("/f/not-a-real-token").status_code == 200
         assert sessions.COOKIE not in web.cookies
 
-    def test_without_a_cookie_the_answer_is_the_sign_in_page(self, web: TestClient) -> None:
-        """And it is not a form. Typing a number would prove nothing."""
+    def test_a_preview_of_the_link_does_not_spend_it(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        """Chat apps and scanners look at an address before a person taps it."""
+        student = make_student(db_session)
+        token = issue_link(db_session, student.id, datetime.now(tz=UTC))
+
+        looked = web.head(f"/f/{token}")
+        assert (looked.status_code, looked.headers.get("set-cookie")) == (200, None)
+        assert web.head("/f/not-a-real-token").status_code == 200  # says nothing either way
+
+        assert web.get(f"/f/{token}").headers["location"] == "/files"
+
+    def test_without_a_cookie_the_answer_is_the_sign_in_page(
+        self, web: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Google first: it is the account they signed up with. The assistant's link second.
+        And it is not a form. Typing a number would prove nothing."""
+        monkeypatch.setattr(settings, "whatsapp_chat_url", "https://wa.me/919999999999")
         response = web.get("/files")
         assert response.status_code == 200
-        assert "WhatsApp" in response.text
+        google = response.text.index('href="/auth/google"')
+        whatsapp = response.text.index("https://wa.me/919999999999?text=my%20files")
+        assert google < whatsapp
+        assert "<input" not in response.text
 
     def test_shelf_cannot_mint_a_link(self) -> None:
         """The service on the open internet must not be able to create a
@@ -152,6 +178,62 @@ class TestGettingIn:
         the person asking holds the phone the row names.
         """
         assert not hasattr(sessions, "issue_link")
+
+
+class TestTappingAnOldLink:
+    """The link that worked yesterday is still in the chat, and it is the one they tap."""
+
+    def test_where_they_are_already_signed_in_it_opens_their_files(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session)
+        token = sign_in(web, db_session, student)
+
+        again = web.get(f"/f/{token}")
+        assert (again.status_code, again.headers["location"]) == (303, "/files")
+        assert web.get("/files").status_code == 200
+
+        cancelling = web.get(f"/f/{token}?to=cancel")
+        assert cancelling.headers["location"] == "/files/account/cancel"
+
+    def test_so_does_one_that_ran_out_before_they_got_to_it(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+        stale = issue_link(
+            db_session, student.id, datetime.now(tz=UTC) - timedelta(days=2)
+        )
+
+        assert web.get(f"/f/{stale}").headers["location"] == "/files"
+        assert db_session.get(WebSession, stale) is None  # and it is still cleared away
+
+    def test_somebody_elses_never_opens_the_files_of_whoever_is_signed_in(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        """A friend taps their own old link on this student's laptop."""
+        student = make_student(db_session)
+        friend = make_student(db_session, "919000000002")
+        sign_in(web, db_session, student)
+        stale = issue_link(db_session, friend.id, datetime.now(tz=UTC) - timedelta(days=2))
+
+        assert "That link has expired" in web.get(f"/f/{stale}").text
+
+    def test_opening_two_links_on_one_phone_is_still_one_phone(
+        self, web: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Each used to leave a session behind, so the phone was both of a student's two
+        browsers and their laptop was signed out."""
+        monkeypatch.setattr(settings, "web_devices", 2)
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+        laptop = web.cookies[sessions.COOKIE]
+
+        web.cookies.delete(sessions.COOKIE)
+        sign_in(web, db_session, student)
+        sign_in(web, db_session, student)
+
+        assert db_session.get(WebSession, laptop) is not None
 
 
 class TestStayingIn:
@@ -166,7 +248,78 @@ class TestStayingIn:
         student.paid_until = datetime.now(tz=UTC) - timedelta(days=settings.grace_days + 1)
         db_session.commit()
 
-        assert "Ask the assistant" in web.get("/files").text
+        assert "Your subscription ended" in web.get("/files").text
+
+    def test_they_are_told_what_happened_what_is_kept_and_how_to_come_back(
+        self, web: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """They used to be told to ask the assistant for a link, which it will not give
+        somebody whose subscription is over."""
+        monkeypatch.setattr(settings, "support_email", "help@example.test")
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+        ended = datetime.now(tz=UTC) - timedelta(days=settings.grace_days + 20)
+        student.paid_until = ended
+        db_session.commit()
+
+        for path in ("/files", "/files/account/cancel", "/files/search?q=notes"):
+            page = web.get(path).text
+            assert f"Your subscription ended on {day(ended)}" in page
+            assert f"kept until {day(ended + timedelta(days=90))}" in page
+            assert 'href="/renew"' in page
+            assert "Still being charged? Email help@example.test" in page
+            assert "/auth/google" not in page  # they are signed in already
+            assert "Get a link" not in page
+
+    def test_past_the_ninety_days_it_does_not_promise_a_date_that_has_gone(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+        student.paid_until = datetime.now(tz=UTC) - timedelta(days=100)
+        db_session.commit()
+
+        assert "can be deleted any day now" in web.get("/files").text
+
+    def test_paying_again_opens_the_same_browser_again(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+        student.paid_until = datetime.now(tz=UTC) - timedelta(days=30)
+        db_session.commit()
+        assert "Your subscription ended" in web.get("/files").text
+
+        student.paid_until = datetime.now(tz=UTC) + timedelta(days=30)
+        db_session.commit()
+        assert "My Shelf" in web.get("/files").text
+
+    def test_a_browser_left_alone_for_a_month_is_signed_out_and_forgotten(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session)
+        sign_in(web, db_session, student)
+        row = db_session.scalar(select(WebSession))
+        assert row is not None
+        row.last_seen_at = datetime.now(tz=UTC) - timedelta(days=settings.web_session_days)
+        db_session.commit()
+
+        assert "Sign in to open your shelf" in web.get("/files").text
+        db_session.rollback()  # only what the request really committed is left
+        assert db_session.scalar(select(WebSession)) is None
+
+    def test_an_overdue_payment_has_a_way_to_pay_it(
+        self, web: TestClient, db_session: Session
+    ) -> None:
+        student = make_student(db_session, subscription_id="sub_1")
+        sign_in(web, db_session, student)
+        assert 'href="/renew"' not in web.get("/files/account").text
+
+        student.paid_until = datetime.now(tz=UTC) - timedelta(hours=1)
+        db_session.commit()
+        page = web.get("/files/account").text
+        assert "Payment overdue" in page
+        assert 'href="/renew"' in page
 
     def test_grace_still_opens_the_site(self, web: TestClient, db_session: Session) -> None:
         """Consistency with chat. The assistant is still answering them."""

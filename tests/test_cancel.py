@@ -6,6 +6,7 @@ is not**: the student stops watching their bank statement and the payments carry
 """
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -315,8 +316,11 @@ class TestGettingThere:
         self, web: TestClient, db_session: Session
     ) -> None:
         """Told to say "my files", somebody trying to stop paying ends up in their library."""
-        assert "say “cancel my subscription”" in web.get("/f/spent?to=cancel").text
-        assert "say “my files”" in web.get("/f/spent").text
+        cancelling, browsing = (web.get(f"/f/spent{to}").text for to in ("?to=cancel", ""))
+        assert "tell the assistant “cancel my subscription”" in cancelling
+        assert 'href="/auth/google?to=cancel"' in cancelling
+        assert "tell the assistant “my files”" in browsing
+        assert 'href="/auth/google"' in browsing
 
     @pytest.mark.parametrize(
         "word", ["", "other", "https://evil.example", "//evil.example", "/files/terms", "CANCEL"]
@@ -365,7 +369,8 @@ class TestGettingThere:
         return str(done.headers["location"])
 
     def test_every_landing_is_a_page_of_ours(self) -> None:
-        assert all(page.startswith("/files/") for page in sessions.LANDINGS.values())
+        """A second slash would be somebody else's site: ``//evil.example``."""
+        assert all(re.fullmatch(r"(/[a-z]+)+", page) for page in sessions.LANDINGS.values())
 
 
 class TestTheRealClient:

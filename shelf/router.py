@@ -22,6 +22,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -59,6 +60,14 @@ class NotSignedIn(Exception):
     """Raised by the dependency; the app turns it into the sign-in page."""
 
 
+class SubscriptionEnded(Exception):
+    """Signed in, and past grace. The app turns it into a page about renewing."""
+
+    def __init__(self, paid_until: datetime) -> None:
+        super().__init__("subscription ended")
+        self.paid_until = paid_until
+
+
 def current_student(request: Request, db: DbSession) -> User:
     """Resolve the cookie on **every** request, and re-check entitlement there.
 
@@ -68,11 +77,16 @@ def current_student(request: Request, db: DbSession) -> User:
     felt like expiring, and the row saying they had lapsed would sit there
     being ignored.
     """
-    student = sessions.resolve(db, request.cookies.get(sessions.COOKIE), datetime.now(tz=UTC))
+    now = datetime.now(tz=UTC)
+    cookie = request.cookies.get(sessions.COOKIE)
+    student = sessions.resolve(db, cookie, now)
+    ended = sessions.lapsed(db, cookie, now) if student is None else None
+    # last_seen_at moved, and the device cap is ordered by it. An idle session went.
+    db.commit()
+    if ended is not None:
+        raise SubscriptionEnded(ended.paid_until)
     if student is None:
         raise NotSignedIn
-    # last_seen_at moved, and the device cap is ordered by it.
-    db.commit()
     return student
 
 
@@ -83,7 +97,54 @@ def _page(request: Request, name: str, **context: object) -> HTMLResponse:
     return templates.TemplateResponse(request=request, name=name, context=context)
 
 
+def _gate(
+    request: Request,
+    headline: str,
+    message: str,
+    *actions: tuple[str, str] | None,
+    hint: str = "",
+    small: tuple[str, ...] = (),
+    scene: str = "filed",
+) -> HTMLResponse:
+    """A page for when there is nothing to show: what happened, and what to do about it.
+
+    ``actions`` are (words, address), the likeliest first. ``None`` is one that cannot be
+    offered here, so a caller can list what it would like and not check.
+    """
+    return _page(
+        request,
+        "gate.html",
+        headline=headline,
+        message=message,
+        hint=hint,
+        actions=[action for action in actions if action],
+        small=small,
+        scene=scene,
+    )
+
+
+def _on_whatsapp(words: str, says: str = "") -> tuple[str, str] | None:
+    """A way to the assistant, with what to say already typed."""
+    if not settings.whatsapp_chat_url:
+        return None
+    return words, settings.whatsapp_chat_url + (f"?text={quote(says)}" if says else "")
+
+
+def _with_google(to: str = "") -> tuple[str, str]:
+    return "Continue with Google", "/auth/google" + (f"?to={to}" if to else "")
+
+
 # --- getting in ----------------------------------------------------------------
+
+
+@entry.head("/f/{token}")
+def peek() -> Response:
+    """Something looking at the address without opening it: a link preview, a virus scanner.
+
+    Answered without reading the token, so it costs the student nothing and tells whoever
+    asked nothing.
+    """
+    return HTMLResponse()
 
 
 @entry.get("/f/{token}", response_class=HTMLResponse)
@@ -97,20 +158,23 @@ def enter(request: Request, token: str, db: DbSession, to: str = "") -> Response
     ``to`` is a word the assistant adds when it knows what the student is here for. See
     ``sessions.LANDINGS``.
     """
-    session_id = sessions.activate(db, token, datetime.now(tz=UTC))
+    now = datetime.now(tz=UTC)
+    cookie = request.cookies.get(sessions.COOKIE)
+    already_in = sessions.reopens(db, cookie, token, now)
+    session_id = sessions.activate(db, token, now, replacing=cookie)
     if session_id is None:
         db.commit()  # an expired link deletes itself; keep that
+        if already_in:
+            return RedirectResponse(url=sessions.landing(to), status_code=303)
         says = "cancel my subscription" if to == "cancel" else "my files"
-        return _page(
+        return _gate(
             request,
-            "gate.html",
-            headline="That link has expired",
-            message=(
-                "Login links last a few minutes and work once, which is what "
-                "keeps an old message in your chat from being a spare key."
-            ),
-            hint=f"Ask the assistant for a new one. Just say “{says}”.",
-            whatsapp_url=settings.whatsapp_chat_url,
+            "That link has expired",
+            "Login links last a few minutes and work once, so an old message in your chat "
+            "can never be a spare key.",
+            _with_google(to if to in sessions.LANDINGS else ""),
+            _on_whatsapp("Get a new link on WhatsApp", says),
+            hint=f"To get a new one, tell the assistant “{says}”.",
         )
 
     db.commit()
@@ -181,6 +245,11 @@ def _due_rows(
         }
         for deadline in library.upcoming_deadlines(user_id, now, limit=limit)
     ]
+
+
+def _day(moment: datetime) -> str:
+    """3 Jan 2027: a date in a sentence, on the day it was in India."""
+    return moment.astimezone(IST).strftime("%d %b %Y").lstrip("0")
 
 
 def _ago(then: datetime, now: datetime) -> str:
@@ -581,13 +650,13 @@ def open_file(
         return download.out_of_range(past.size)
     except StorageError:
         logger.exception("could not read a stored object for the website")
-        return _page(
+        return _gate(
             request,
-            "gate.html",
-            headline="That file wouldn't open",
-            message="It is still listed, but the copy behind it could not be read.",
-            hint="Ask the assistant for it. It may still be able to send it.",
-            whatsapp_url=settings.whatsapp_chat_url,
+            "That file wouldn't open",
+            "It is still listed, but the copy behind it could not be read just now. Try it "
+            "again in a minute, or ask the assistant to send it.",
+            ("Back to your files", "/files"),
+            _on_whatsapp("Ask on WhatsApp"),
         )
     return download.send(found, opened)
 
@@ -598,14 +667,12 @@ def _missing(request: Request, db: DbSession, student: User) -> HTMLResponse:
     Telling the two apart would confirm that somebody else's file exists, which
     is the only thing an id in a URL could otherwise be used to learn.
     """
-    return _page(
+    return _gate(
         request,
-        "gate.html",
-        headline="Not found",
-        message="That isn't one of yours, or it isn't here any more.",
-        hint="",
-        whatsapp_url=settings.whatsapp_chat_url,
-        back=True,
+        "Not found",
+        "That isn't one of yours, or it isn't here any more.",
+        ("Back to your files", "/files"),
+        scene="found",
     )
 
 
@@ -628,36 +695,65 @@ templates.env.filters["shelf_of"] = categories.normalise
 def not_signed_in(request: Request, _: Exception) -> Response:
     """The sign-in page, which is not a form.
 
-    There is nothing to type. The only thing anyone can prove about a ``users``
-    row is possession of the phone it names, so the way in is to ask in the
-    chat that already proves it. A number field here would prove nothing and
+    Google first, because that is the account they signed up with and it works on any
+    browser. The assistant second, for somebody who would rather not, or whose row is
+    older than Google sign-in: a message from the phone the row names is the other thing
+    that proves who they are. There is no number to type. It would prove nothing, and
     would teach students to type their number into pages that ask.
     """
     if request.url.path == sessions.LANDINGS["cancel"]:
         # Somebody trying to stop paying. Both ways in bring them straight back here.
-        return _page(
+        email = settings.support_email
+        return _gate(
             request,
-            "gate.html",
-            headline="Sign in to cancel",
-            message=(
-                "Signing in is how we know the subscription is yours. A page that only asked "
-                "for a number could cancel a stranger's."
-            ),
-            hint="",
-            google_to="cancel",
-            whatsapp_url=settings.whatsapp_chat_url,
-            whatsapp_says="cancel my subscription",
-            support_email=settings.support_email,
+            "Sign in to cancel",
+            "Signing in is how we know the subscription is yours. A page that only asked "
+            "for a number could cancel a stranger's.",
+            _with_google("cancel"),
+            _on_whatsapp("Get a link on WhatsApp", "cancel my subscription"),
+            small=(
+                f"Can't do either? Email {email} with your number, and we cancel it by hand "
+                "the same working day.",
+            )
+            if email
+            else (),
         )
-    return _page(
+    return _gate(
         request,
-        "gate.html",
-        headline="Ask the assistant for your link",
-        message=(
-            "Your files are opened with a one-time link the assistant sends you "
-            "on WhatsApp. There is no password here, because the only thing "
-            "worth proving is that you have your phone."
-        ),
-        hint="Message the assistant and say “my files”.",
-        whatsapp_url=settings.whatsapp_chat_url,
+        "Sign in to open your shelf",
+        "Use the Google account you signed up with. Or ask the assistant on WhatsApp for a "
+        "link: it opens your files in one tap, and works once.",
+        _with_google(),
+        _on_whatsapp("Get a link on WhatsApp", "my files"),
+    )
+
+
+def subscription_ended(request: Request, over: Exception) -> Response:
+    """Signed in, known, and not paid up. What happened, what is kept, and the way back.
+
+    Not the sign-in page: they are signed in. And not "ask the assistant for a link",
+    because the assistant will not give a lapsed student one.
+    """
+    if not isinstance(over, SubscriptionEnded):  # pragma: no cover - only registered for it
+        raise over
+    kept = settings.retention_days_after_lapse
+    until = over.paid_until + timedelta(days=kept)
+    if until > datetime.now(tz=UTC):
+        still = f"until {_day(until)}, then deleted for good"
+    else:
+        still = f"for {kept} days. That time is up, so it can be deleted any day now"
+    email = settings.support_email
+    return _gate(
+        request,
+        f"Your subscription ended on {_day(over.paid_until)}",
+        f"Everything you saved is still here. Your files, notes and deadlines are kept {still}.",
+        ("Renew", "/renew"),
+        hint="Renew and it all opens again, just as you left it.",
+        small=(
+            f"Still being charged? Email {email} with your number, and we stop it the same "
+            "working day.",
+            f"Want a copy of your files, or want them deleted now? Email {email} and ask.",
+        )
+        if email
+        else (),
     )

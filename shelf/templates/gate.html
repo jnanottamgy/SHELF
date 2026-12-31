@@ -12,24 +12,25 @@
     <h1>{{ headline }}</h1>
     <p>{{ message }}</p>
     {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
-    {% if google_to %}
-    <p class="acts"><a class="btn" href="/auth/google?to={{ google_to }}">Sign in with Google</a>
-      {% if whatsapp_url %}<a class="btn btn-q" href="{{ whatsapp_url }}?text={{ whatsapp_says|urlencode }}">Get a link on WhatsApp</a>{% endif %}</p>
-    {% if support_email %}<p class="small">Can't do either? Email {{ support_email }} with your number, and we cancel it by hand the same working day.</p>{% endif %}
-    {% elif back %}<a class="btn" href="/files">Back to your files</a>
-    {% elif whatsapp_url %}<a class="btn" href="{{ whatsapp_url }}">Open WhatsApp</a>{% endif %}
-    <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+    <p class="acts">
+      {%- for words, address in actions %}
+      <a class="btn{{ '' if loop.first else ' btn-q' }}" href="{{ address }}">{{ words }}</a>
+      {%- endfor %}
+    </p>
+    {% for line in small %}<p class="small">{{ line }}</p>{% endfor %}
+    <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a></footer>
   </div>
-  <img src="{{ asset('brand/scenes/' ~ ('found' if back else 'filed') ~ '-dark.svg') }}" alt="" width="232" height="180">
+  <img src="{{ asset('brand/scenes/' ~ scene ~ '-dark.svg') }}" alt="" width="232" height="180">
 </div>
 <style>
   .gate{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(28px,5vw,80px);align-items:center;min-height:100vh;min-height:100svh;padding-block:40px}
   .gate h1{margin:44px 0 20px;font-size:clamp(40px,5.4vw,72px)}
   .gate p{color:var(--ink-2);font-size:18px;margin:0 0 14px;max-width:34em}
   .gate .hint{color:#fff;font-weight:600}
-  .gate .btn{margin-top:16px}
-  .gate .acts{display:flex;flex-wrap:wrap;gap:0 12px;max-width:none}
-  .gate .small{font-size:16px;margin-top:18px}
+  .gate .acts{display:flex;flex-wrap:wrap;gap:12px;max-width:none;margin:28px 0 0}
+  .gate .small{font-size:16px;margin:18px 0 0}
+  .gate .acts+.small{margin-top:26px}
+  .gate .small+.small{margin-top:8px}
   .gate img{width:100%;height:auto;max-width:540px;justify-self:center}
   .gate footer{margin:52px 0 0}
   @media (max-width:820px){.gate{grid-template-columns:minmax(0,1fr);align-content:center;min-height:0;padding-block:28px 40px}.gate img{max-width:320px;order:-1;margin-bottom:-20px}.gate h1{margin-top:26px}}

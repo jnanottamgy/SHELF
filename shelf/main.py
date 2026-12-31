@@ -30,7 +30,13 @@ from shelf.auth import router as auth_router
 from shelf.config import settings
 from shelf.db import DbSession
 from shelf.logging_config import configure_logging
-from shelf.router import NotSignedIn, entry, not_signed_in
+from shelf.router import (
+    NotSignedIn,
+    SubscriptionEnded,
+    entry,
+    not_signed_in,
+    subscription_ended,
+)
 from shelf.router import router as files_router
 from shelf.site import not_found
 from shelf.site import router as site_router
@@ -80,6 +86,7 @@ app.include_router(site_router)
 app.include_router(files_router)
 app.include_router(entry)
 app.add_exception_handler(NotSignedIn, not_signed_in)
+app.add_exception_handler(SubscriptionEnded, subscription_ended)
 app.add_exception_handler(404, not_found)
 logger.info("shelf starting")
 
